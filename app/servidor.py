@@ -7,6 +7,8 @@ e integração com VLC para reprodução de formatos avançados (Dolby TrueHD, A
 import http.server
 import socketserver
 import atexit
+import ipaddress
+import math
 import os
 import sys
 import socket
@@ -120,10 +122,12 @@ def get_system_videos_dir():
     else:
         return os.environ.get("XDG_VIDEOS_DIR", os.path.join(home, "Videos"))
 
+USER_CINELOCAL_DIR = os.path.join(get_system_videos_dir(), "CineLocal")
+
 def ensure_videos_junction():
     """Garante que a pasta 'Vídeos' dentro de media/filmes aponte para a pasta nativa de Vídeos do usuário."""
     try:
-        videos_sys = os.path.join(get_system_videos_dir(), "CineLocal")
+        videos_sys = USER_CINELOCAL_DIR
         os.makedirs(videos_sys, exist_ok=True)
         junction_path = os.path.join(MOVIES_DIR, "media", "filmes", "Vídeos")
         if not os.path.exists(junction_path):
@@ -158,15 +162,15 @@ def safe_resolve_media_path(base_dir, req_path):
             
         # Bloqueia se houver '..' ou pontos extras/colons em qualquer segmento
         for p in parts:
-            if '..' in p or ':' in p:
+            if '..' in p or ':' in p or '\x00' in p:
                 return None
                 
         safe_rel = os.path.join(*parts)
         real_media_base = os.path.realpath(os.path.join(base_dir, 'media'))
-        real_videos_base = os.path.realpath(get_system_videos_dir())
+        real_videos_base = os.path.realpath(USER_CINELOCAL_DIR)
         full_path = os.path.realpath(os.path.abspath(os.path.join(base_dir, safe_rel)))
         
-        # Garante que o caminho final resolvido está estritamente dentro de media/ ou da pasta de Vídeos do SO
+        # Garante que o caminho final resolvido está estritamente dentro de media/ ou da pasta CineLocal de Vídeos do SO
         if (full_path == real_media_base or full_path.startswith(real_media_base + os.sep) or
             full_path == real_videos_base or full_path.startswith(real_videos_base + os.sep)):
             return full_path
@@ -174,6 +178,176 @@ def safe_resolve_media_path(base_dir, req_path):
     except Exception as e:
         log_event("⚠️", "SEGURANÇA", f"Tentativa de path traversal rejeitada: {req_path} ({e})")
         return None
+
+def _is_blocked_ip(ip_obj):
+    """Retorna True se o endereço IP for privado, loopback, link-local, multicast ou reservado."""
+    mapped = getattr(ip_obj, "ipv4_mapped", None)
+    if mapped is not None:
+        ip_obj = mapped
+    return (
+        ip_obj.is_private
+        or ip_obj.is_loopback
+        or ip_obj.is_link_local
+        or ip_obj.is_multicast
+        or ip_obj.is_reserved
+        or ip_obj.is_unspecified
+    )
+
+def is_safe_url(raw_url, allow_local_torrent=False):
+    """
+    Valida URLs externas contra SSRF e protocolos perigosos (file://, pipe:, etc.).
+    Quando allow_local_torrent=True, permite exclusivamente o endpoint local /webtorrent/ nas portas esperadas.
+    Retorna (ok, mensagem_erro, status_http).
+    """
+    if not isinstance(raw_url, str):
+        return (False, "URL inválida", 400)
+    cleaned = raw_url.strip()
+    if not cleaned or any(ch in cleaned for ch in ("\r", "\n", "\x00")) or cleaned.startswith("-"):
+        return (False, "URL inválida", 400)
+
+    try:
+        parsed = urllib.parse.urlparse(cleaned)
+    except Exception:
+        return (False, "URL inválida", 400)
+
+    scheme = (parsed.scheme or "").lower()
+    if scheme not in ("http", "https"):
+        return (False, "Protocolo não permitido", 403)
+
+    hostname = (parsed.hostname or "").strip().lower()
+    if not hostname:
+        return (False, "Host ausente na URL", 400)
+
+    try:
+        port = parsed.port
+    except ValueError:
+        return (False, "Porta inválida na URL", 400)
+    if port is None:
+        port = 443 if scheme == "https" else 80
+
+    if allow_local_torrent:
+        allowed_hosts = {"localhost", "127.0.0.1", "::1"}
+        try:
+            allowed_hosts.add(get_local_ip().lower())
+        except Exception:
+            pass
+        if hostname in allowed_hosts and port in (8888, PORT) and parsed.path.startswith("/webtorrent/"):
+            return (True, "", 200)
+
+    if hostname == "localhost" or hostname.endswith(".local") or hostname.endswith(".internal"):
+        return (False, "Acesso a hosts locais não permitido", 403)
+
+    try:
+        ip_obj = ipaddress.ip_address(hostname)
+        if _is_blocked_ip(ip_obj):
+            return (False, "Acesso a endereços privados/locais bloqueado", 403)
+        return (True, "", 200)
+    except ValueError:
+        pass
+
+    try:
+        infos = socket.getaddrinfo(hostname, port, type=socket.SOCK_STREAM)
+    except (socket.gaierror, OSError):
+        return (False, "Host não resolvido", 502)
+
+    if not infos:
+        return (False, "Host não resolvido", 502)
+
+    for info in infos:
+        ip_str = info[4][0].split("%")[0]
+        try:
+            ip_obj = ipaddress.ip_address(ip_str)
+        except ValueError:
+            return (False, "Endereço IP inválido", 403)
+        if _is_blocked_ip(ip_obj):
+            return (False, "Acesso a endereços privados/locais bloqueado", 403)
+
+    return (True, "", 200)
+
+class SafeRedirectHandler(urllib.request.HTTPRedirectHandler):
+    """Bloqueia redirecionamentos HTTP para protocolos não permitidos ou IPs internos."""
+    def redirect_request(self, req, fp, code, msg, headers, newurl):
+        resolved_url = urllib.parse.urljoin(req.full_url, newurl)
+        ok, err_msg, _ = is_safe_url(resolved_url, allow_local_torrent=False)
+        if not ok:
+            raise urllib.error.URLError(f"BLOQUEADO: {err_msg}")
+        return super().redirect_request(req, fp, code, msg, headers, newurl)
+
+def resolve_allowed_folder(folder_path=""):
+    """Garante que o diretório solicitado pertence estritamente às pastas permitidas do CineLocal."""
+    real_videos = os.path.realpath(USER_CINELOCAL_DIR)
+    real_media = os.path.realpath(os.path.join(MOVIES_DIR, "media"))
+
+    if not folder_path:
+        os.makedirs(USER_CINELOCAL_DIR, exist_ok=True)
+        return os.path.realpath(USER_CINELOCAL_DIR)
+
+    if not isinstance(folder_path, str) or "\x00" in folder_path or not folder_path.strip():
+        log_event("⚠️", "SEGURANÇA", "Caminho de pasta inválido rejeitado")
+        return None
+
+    try:
+        real_target = os.path.realpath(os.path.abspath(folder_path))
+    except Exception:
+        return None
+
+    in_videos = real_target == real_videos or real_target.startswith(real_videos + os.sep)
+    in_media = real_target == real_media or real_target.startswith(real_media + os.sep)
+    if (in_videos or in_media) and os.path.isdir(real_target):
+        return real_target
+
+    log_event("⚠️", "SEGURANÇA", f"Acesso a pasta fora da biblioteca bloqueado: {folder_path}")
+    return None
+
+def _is_under_dir(real_target, real_base):
+    return real_target == real_base or real_target.startswith(real_base + os.sep)
+
+def is_allowed_static_path(real_target, raw_req_path):
+    """Restringe arquivos estáticos servidos pelo SimpleHTTPRequestHandler (bloqueia .git, código-fonte e dados privados)."""
+    if not isinstance(raw_req_path, str) or "\x00" in raw_req_path:
+        return False
+
+    clean_path = urllib.parse.unquote(raw_req_path.split("?", 1)[0]).replace("\\", "/")
+    if "\x00" in clean_path:
+        return False
+
+    raw_segments = [s for s in clean_path.split("/") if s]
+    if any(seg == ".." or seg.startswith(".") for seg in raw_segments):
+        return False
+
+    real_media = os.path.realpath(os.path.join(MOVIES_DIR, "media"))
+    real_user_videos = os.path.realpath(USER_CINELOCAL_DIR)
+    real_app = os.path.realpath(APP_DIR)
+    real_torrent_cache = os.path.realpath(os.path.join(APP_DIR, "data", "torrent_cache"))
+
+    for root_dir in (real_media, real_user_videos):
+        if _is_under_dir(real_target, root_dir):
+            rel = os.path.relpath(real_target, root_dir)
+            if rel == ".":
+                return False
+            if any(part.startswith(".") for part in rel.split(os.sep)):
+                return False
+            return True
+
+    if _is_under_dir(real_target, real_torrent_cache):
+        rel = os.path.relpath(real_target, real_torrent_cache)
+        if rel == "." or any(part.startswith(".") for part in rel.split(os.sep)):
+            return False
+        ext = os.path.splitext(real_target)[1].lower()
+        return ext in {".srt", ".vtt"}
+
+    if os.path.dirname(real_target) == real_app:
+        basename = os.path.basename(real_target).lower()
+        if basename.startswith("."):
+            return False
+        ext = os.path.splitext(basename)[1]
+        allowed_exts = {
+            ".html", ".css", ".js", ".png", ".jpg", ".jpeg",
+            ".webp", ".ico", ".svg", ".woff", ".woff2", ".ttf"
+        }
+        return ext in allowed_exts or basename in {"manifest.json", "iptv_verified.json"}
+
+    return False
 
 def get_ffmpeg_bin():
     """Localiza o FFmpeg na pasta app/bin, no PATH do sistema ou em caminhos padroes."""
@@ -384,8 +558,6 @@ def download_online_subtitle(video_rel, query_title, imdb_id=None, season=None, 
         print(f"Erro ao baixar legenda: {e}")
         return {"success": False, "status": "error", "message": f"Erro ao baixar legenda: {e}"}
 
-USER_CINELOCAL_DIR = os.path.join(get_system_videos_dir(), "CineLocal")
-
 def get_disk_space_info():
     """Calcula e retorna informacoes de espaco em disco do projeto e da pasta de videos."""
     disks = {}
@@ -563,13 +735,13 @@ def get_saved_library_torrents():
     return items
 
 def open_system_folder(folder_path=""):
-    """Abre pasta no gerenciador de arquivos nativo do sistema operacional."""
-    target = folder_path if (folder_path and os.path.exists(folder_path)) else USER_CINELOCAL_DIR
-    if not os.path.exists(target):
-        os.makedirs(target, exist_ok=True)
+    """Abre pasta permitida no gerenciador de arquivos nativo do sistema operacional."""
+    target = resolve_allowed_folder(folder_path)
+    if not target:
+        return False
     try:
         if sys.platform.startswith('win'):
-            os.startfile(os.path.normpath(target))
+            subprocess.Popen(['explorer', os.path.normpath(target)])
         elif sys.platform.startswith('darwin'):
             subprocess.Popen(['open', target])
         else:
@@ -581,7 +753,7 @@ def open_system_folder(folder_path=""):
 
 DATA_DIR = os.path.join(APP_DIR, "data")
 USER_STATE_FILE = os.path.join(DATA_DIR, "user_state.json")
-USER_STATE_LOCK = threading.Lock()
+USER_STATE_LOCK = threading.RLock()
 
 class RemoteControllerHub:
     """Distribui comandos do controle remoto virtual via Server-Sent Events (SSE) e polling."""
@@ -627,7 +799,17 @@ class RemoteControllerHub:
 REMOTE_HUB = RemoteControllerHub()
 
 CINEMA_CACHE_FILE = os.path.join(DATA_DIR, "cinema_releases.json")
-TMDB_API_KEY = "1cf50e6248dc270629e802686245c2c8"
+DEFAULT_TMDB_API_KEY = "1cf50e6248dc270629e802686245c2c8"
+TMDB_API_KEY = os.environ.get("TMDB_API_KEY") or os.environ.get("CINELOCAL_TMDB_API_KEY") or DEFAULT_TMDB_API_KEY
+
+def get_tmdb_api_key():
+    """Retorna a chave da API TMDb via variável de ambiente, com fallback padrão."""
+    return (
+        os.environ.get("TMDB_API_KEY")
+        or os.environ.get("CINELOCAL_TMDB_API_KEY")
+        or TMDB_API_KEY
+        or DEFAULT_TMDB_API_KEY
+    ).strip()
 
 def load_user_state():
     """Carrega o progresso e favoritos globais sincronizados entre dispositivos com thread-lock."""
@@ -666,7 +848,7 @@ def get_cinema_releases():
             pass
 
     # Busca no TMDb oficial com região Brasil e idioma pt-BR
-    url = f"https://api.themoviedb.org/3/movie/now_playing?api_key={TMDB_API_KEY}&language=pt-BR&page=1&region=BR"
+    url = f"https://api.themoviedb.org/3/movie/now_playing?api_key={get_tmdb_api_key()}&language=pt-BR&page=1&region=BR"
     try:
         req = urllib.request.Request(url, headers={"User-Agent": "CineLocal/2.0"})
         with urllib.request.urlopen(req, timeout=12) as response:
@@ -908,50 +1090,51 @@ def record_watch_for_path(full_path):
             if matched_ep:
                 break
                 
-        state_data = load_user_state()
-        wp = state_data.get('watchProgress', {})
-        now_ts = int(time.time() * 1000)
-        
-        if matched_ep and matched_series:
-            ep_id = matched_ep.get('id')
-            ep_num = matched_ep.get('episodeNumber', 1)
-            wp[str(ep_id)] = {
-                "id": str(ep_id),
-                "currentTime": 60,
-                "duration": matched_ep.get('duration', 3000),
-                "pct": 10,
-                "completed": False,
-                "timestamp": now_ts,
-                "updatedAt": int(time.time()),
-                "title": f"{matched_series.get('title')}: E{ep_num:02d}",
-                "posterPath": matched_series.get('posterPath', ''),
-                "type": 'episode',
-                "isEpisode": True,
-                "seriesId": matched_series.get('id'),
-                "seriesTitle": matched_series.get('title'),
-                "seasonIdx": matched_s_idx,
-                "epNum": ep_num,
-                "episodeNumber": ep_num
-            }
-            state_data['watchProgress'] = wp
-            save_user_state(state_data)
-        elif matched_item:
-            m_id = matched_item.get('id')
-            wp[str(m_id)] = {
-                "id": str(m_id),
-                "currentTime": 60,
-                "duration": matched_item.get('duration', 7200),
-                "pct": 10,
-                "completed": False,
-                "timestamp": now_ts,
-                "updatedAt": int(time.time()),
-                "title": matched_item.get('title', ''),
-                "posterPath": matched_item.get('posterPath', ''),
-                "type": 'movie',
-                "isEpisode": False
-            }
-            state_data['watchProgress'] = wp
-            save_user_state(state_data)
+        with USER_STATE_LOCK:
+            state_data = load_user_state()
+            wp = state_data.get('watchProgress', {})
+            now_ts = int(time.time() * 1000)
+            
+            if matched_ep and matched_series:
+                ep_id = matched_ep.get('id')
+                ep_num = matched_ep.get('episodeNumber', 1)
+                wp[str(ep_id)] = {
+                    "id": str(ep_id),
+                    "currentTime": 60,
+                    "duration": matched_ep.get('duration', 3000),
+                    "pct": 10,
+                    "completed": False,
+                    "timestamp": now_ts,
+                    "updatedAt": int(time.time()),
+                    "title": f"{matched_series.get('title')}: E{ep_num:02d}",
+                    "posterPath": matched_series.get('posterPath', ''),
+                    "type": 'episode',
+                    "isEpisode": True,
+                    "seriesId": matched_series.get('id'),
+                    "seriesTitle": matched_series.get('title'),
+                    "seasonIdx": matched_s_idx,
+                    "epNum": ep_num,
+                    "episodeNumber": ep_num
+                }
+                state_data['watchProgress'] = wp
+                save_user_state(state_data)
+            elif matched_item:
+                m_id = matched_item.get('id')
+                wp[str(m_id)] = {
+                    "id": str(m_id),
+                    "currentTime": 60,
+                    "duration": matched_item.get('duration', 7200),
+                    "pct": 10,
+                    "completed": False,
+                    "timestamp": now_ts,
+                    "updatedAt": int(time.time()),
+                    "title": matched_item.get('title', ''),
+                    "posterPath": matched_item.get('posterPath', ''),
+                    "type": 'movie',
+                    "isEpisode": False
+                }
+                state_data['watchProgress'] = wp
+                save_user_state(state_data)
     except Exception as e:
         log_event("⚠️", "VLC WATCH", f"Aviso ao registrar progresso VLC: {e}")
 
@@ -1004,6 +1187,7 @@ def start_mdns_responder(ip_address, host="cinelocal"):
 
 class CineLocalStreamingHandler(http.server.SimpleHTTPRequestHandler):
     def __init__(self, *args, **kwargs):
+        self._range_remaining = None
         super().__init__(*args, directory=MOVIES_DIR, **kwargs)
 
     def log_message(self, format, *args):
@@ -1018,10 +1202,60 @@ class CineLocalStreamingHandler(http.server.SimpleHTTPRequestHandler):
         log_event("⚠️", "AVISO", msg)
 
     def copyfile(self, source, outputfile):
+        remaining = getattr(self, '_range_remaining', None)
+        self._range_remaining = None
         try:
-            super().copyfile(source, outputfile)
+            if remaining is None:
+                super().copyfile(source, outputfile)
+            else:
+                while remaining > 0:
+                    chunk = source.read(min(65536, remaining))
+                    if not chunk:
+                        break
+                    outputfile.write(chunk)
+                    remaining -= len(chunk)
         except (BrokenPipeError, ConnectionResetError):
             pass
+
+    def send_json(self, payload, status=200, is_head=False, extra_headers=None):
+        data = json.dumps(payload, ensure_ascii=False).encode('utf-8')
+        self.send_response(status)
+        self.send_header('Content-Type', 'application/json; charset=utf-8')
+        self.send_header('Content-Length', str(len(data)))
+        if extra_headers:
+            for k, v in extra_headers.items():
+                self.send_header(k, v)
+        self.end_headers()
+        if not is_head:
+            self.wfile.write(data)
+
+    def _handle_online_torrents_search(self, parsed, payload=None, is_head=False):
+        query_params = urllib.parse.parse_qs(parsed.query)
+        q = query_params.get('q', query_params.get('query', ['']))[0]
+        if not q and isinstance(payload, dict):
+            q = payload.get('q') or payload.get('query') or ''
+        movies = search_online_movies(q) if not is_head else []
+        self.send_json({"success": True, "movies": movies}, status=200, is_head=is_head)
+
+    def _handle_online_torrents_streams(self, parsed, payload=None, is_head=False):
+        query_params = urllib.parse.parse_qs(parsed.query)
+        imdb = query_params.get('imdb', query_params.get('imdbId', ['']))[0]
+        title = query_params.get('title', [''])[0]
+        if isinstance(payload, dict):
+            if not imdb:
+                imdb = payload.get('imdb') or payload.get('imdbId') or ''
+            if not title:
+                title = payload.get('title') or ''
+        streams = get_torrent_streams_by_imdb(imdb, title) if not is_head else []
+        self.send_json({"success": True, "streams": streams}, status=200, is_head=is_head)
+
+    def _handle_online_torrents_saved_files(self, is_head=False):
+        items = get_saved_library_torrents()
+        self.send_json({"success": True, "items": items}, status=200, is_head=is_head)
+
+    def _handle_disk_space(self, is_head=False):
+        disks = get_disk_space_info()
+        self.send_json({"success": True, "disks": disks}, status=200, is_head=is_head)
 
     def end_headers(self):
         clean_path = self.path.split('?')[0].lower()
@@ -1034,15 +1268,10 @@ class CineLocalStreamingHandler(http.server.SimpleHTTPRequestHandler):
             self.send_header('Access-Control-Allow-Origin', '*')
         super().end_headers()
 
-    def proxy_torrent_api(self, method, body=None):
+    def proxy_torrent_api(self, method, body=None, is_head=False):
         """Encaminha requisições de controle para a engine BitTorrent local."""
         if not ensure_torrent_engine():
-            err_data = json.dumps({"active": False, "error": "Motor BitTorrent/Node.js não disponível"}).encode('utf-8')
-            self.send_response(503)
-            self.send_header('Content-Type', 'application/json; charset=utf-8')
-            self.send_header('Access-Control-Allow-Origin', '*')
-            self.end_headers()
-            self.wfile.write(err_data)
+            self.send_json({"active": False, "error": "Motor BitTorrent/Node.js não disponível"}, status=503, is_head=is_head)
             return
 
         target_url = f"http://127.0.0.1:8888{self.path}"
@@ -1056,27 +1285,25 @@ class CineLocalStreamingHandler(http.server.SimpleHTTPRequestHandler):
                 res_body = res.read()
                 self.send_response(res.status)
                 for k, v in res.getheaders():
-                    if k.lower() in ('content-type', 'content-length', 'access-control-allow-origin'):
+                    if k.lower() in ('content-type', 'content-length'):
                         self.send_header(k, v)
                 self.send_header('Access-Control-Allow-Origin', '*')
                 self.end_headers()
-                self.wfile.write(res_body)
+                if not is_head:
+                    self.wfile.write(res_body)
         except urllib.error.HTTPError as e:
             err_body = e.read()
             self.send_response(e.code)
             self.send_header('Content-Type', 'application/json; charset=utf-8')
+            self.send_header('Content-Length', str(len(err_body)))
             self.send_header('Access-Control-Allow-Origin', '*')
             self.end_headers()
-            self.wfile.write(err_body)
+            if not is_head:
+                self.wfile.write(err_body)
         except Exception as ex:
-            err_data = json.dumps({"active": False, "error": f"Erro de comunicação com Torrent Engine: {ex}"}).encode('utf-8')
-            self.send_response(502)
-            self.send_header('Content-Type', 'application/json; charset=utf-8')
-            self.send_header('Access-Control-Allow-Origin', '*')
-            self.end_headers()
-            self.wfile.write(err_data)
+            self.send_json({"active": False, "error": f"Erro de comunicação com Torrent Engine: {ex}"}, status=502, is_head=is_head)
 
-    def proxy_webtorrent_stream(self):
+    def proxy_webtorrent_stream(self, is_head=False):
         """Transmite blocos de vídeo do torrent com Range Requests HTTP 206."""
         if not ensure_torrent_engine():
             self.send_error(503, "Motor BitTorrent não disponível")
@@ -1087,7 +1314,7 @@ class CineLocalStreamingHandler(http.server.SimpleHTTPRequestHandler):
         if 'Range' in self.headers:
             headers['Range'] = self.headers['Range']
 
-        req = urllib.request.Request(target_url, headers=headers)
+        req = urllib.request.Request(target_url, headers=headers, method='HEAD' if is_head else 'GET')
         try:
             with urllib.request.urlopen(req, timeout=30) as res:
                 self.send_response(res.status)
@@ -1096,7 +1323,8 @@ class CineLocalStreamingHandler(http.server.SimpleHTTPRequestHandler):
                         self.send_header(k, v)
                 self.send_header('Access-Control-Allow-Origin', '*')
                 self.end_headers()
-                shutil.copyfileobj(res, self.wfile, length=64*1024)
+                if not is_head:
+                    shutil.copyfileobj(res, self.wfile, length=64*1024)
         except urllib.error.HTTPError as e:
             self.send_response(e.code)
             for k, v in e.headers.items():
@@ -1104,10 +1332,11 @@ class CineLocalStreamingHandler(http.server.SimpleHTTPRequestHandler):
                     self.send_header(k, v)
             self.send_header('Access-Control-Allow-Origin', '*')
             self.end_headers()
-            try:
-                shutil.copyfileobj(e, self.wfile, length=64*1024)
-            except (BrokenPipeError, ConnectionResetError):
-                pass
+            if not is_head:
+                try:
+                    shutil.copyfileobj(e, self.wfile, length=64*1024)
+                except (BrokenPipeError, ConnectionResetError):
+                    pass
         except (BrokenPipeError, ConnectionResetError):
             pass
         except Exception as ex:
@@ -1135,6 +1364,10 @@ class CineLocalStreamingHandler(http.server.SimpleHTTPRequestHandler):
         except (ValueError, TypeError):
             content_length = 0
 
+        if content_length < 0:
+            self.send_error(400, "Content-Length inválido")
+            return
+
         if content_length > MAX_PAYLOAD_SIZE:
             log_event("⚠️", "SEGURANÇA", f"Payload rejeitado de {client_ip}: {content_length} bytes (limite de 5MB excedido)")
             self.send_error(413, "Payload Too Large: o corpo da requisição excede o limite máximo permitido de 5MB")
@@ -1149,79 +1382,35 @@ class CineLocalStreamingHandler(http.server.SimpleHTTPRequestHandler):
         # Rotas da Central de Ferramentas e Gerenciamento (Issue #17)
         if parsed.path == '/api/tools/atualizar_catalogo':
             res = run_catalog_update()
-            data = json.dumps(res, ensure_ascii=False).encode('utf-8')
-            self.send_response(200)
-            self.send_header('Content-Type', 'application/json; charset=utf-8')
-            self.send_header('Access-Control-Allow-Origin', '*')
-            self.end_headers()
-            self.wfile.write(data)
+            self.send_json(res)
             return
 
         if parsed.path == '/api/tools/buscar_metadados':
-            api_key = payload.get('apiKey', '')
+            api_key = payload.get('apiKey', '') if isinstance(payload, dict) else ''
             res = run_tmdb_enricher(api_key=api_key)
-            data = json.dumps(res, ensure_ascii=False).encode('utf-8')
-            self.send_response(200)
-            self.send_header('Content-Type', 'application/json; charset=utf-8')
-            self.send_header('Access-Control-Allow-Origin', '*')
-            self.end_headers()
-            self.wfile.write(data)
+            self.send_json(res)
             return
 
         if parsed.path == '/api/tools/otimizar_audio':
             res = run_audio_optimizer()
-            data = json.dumps(res, ensure_ascii=False).encode('utf-8')
-            self.send_response(200)
-            self.send_header('Content-Type', 'application/json; charset=utf-8')
-            self.send_header('Access-Control-Allow-Origin', '*')
-            self.end_headers()
-            self.wfile.write(data)
+            self.send_json(res)
             return
 
-        # Rotas de Buscador Online de Torrents & Biblioteca Salva
+        # Rotas de Buscador Online de Torrents & Biblioteca Salva (compatibilidade POST)
         if parsed.path == '/api/online_torrents/search':
-            query_params = urllib.parse.parse_qs(parsed.query)
-            q = query_params.get('q', query_params.get('query', ['']))[0]
-            movies = search_online_movies(q)
-            data = json.dumps({"success": True, "movies": movies}, ensure_ascii=False).encode('utf-8')
-            self.send_response(200)
-            self.send_header('Content-Type', 'application/json; charset=utf-8')
-            self.send_header('Access-Control-Allow-Origin', '*')
-            self.end_headers()
-            self.wfile.write(data)
+            self._handle_online_torrents_search(parsed, payload=payload)
             return
 
         if parsed.path == '/api/online_torrents/streams':
-            query_params = urllib.parse.parse_qs(parsed.query)
-            imdb = query_params.get('imdb', query_params.get('imdbId', ['']))[0]
-            title = query_params.get('title', [''])[0]
-            streams = get_torrent_streams_by_imdb(imdb, title)
-            data = json.dumps({"success": True, "streams": streams}, ensure_ascii=False).encode('utf-8')
-            self.send_response(200)
-            self.send_header('Content-Type', 'application/json; charset=utf-8')
-            self.send_header('Access-Control-Allow-Origin', '*')
-            self.end_headers()
-            self.wfile.write(data)
+            self._handle_online_torrents_streams(parsed, payload=payload)
             return
 
         if parsed.path == '/api/online_torrents/saved_files':
-            items = get_saved_library_torrents()
-            data = json.dumps({"success": True, "items": items}, ensure_ascii=False).encode('utf-8')
-            self.send_response(200)
-            self.send_header('Content-Type', 'application/json; charset=utf-8')
-            self.send_header('Access-Control-Allow-Origin', '*')
-            self.end_headers()
-            self.wfile.write(data)
+            self._handle_online_torrents_saved_files()
             return
 
         if parsed.path == '/api/disk_space':
-            disks = get_disk_space_info()
-            data = json.dumps({"success": True, "disks": disks}, ensure_ascii=False).encode('utf-8')
-            self.send_response(200)
-            self.send_header('Content-Type', 'application/json; charset=utf-8')
-            self.send_header('Access-Control-Allow-Origin', '*')
-            self.end_headers()
-            self.wfile.write(data)
+            self._handle_disk_space()
             return
 
         # Rotas de Torrent Streaming (Issue #16)
@@ -1230,14 +1419,13 @@ class CineLocalStreamingHandler(http.server.SimpleHTTPRequestHandler):
             return
 
         if parsed.path == '/api/open_folder':
-            folder_path = payload.get('path', '')
-            ok = open_system_folder(folder_path)
-            data = json.dumps({"success": ok}).encode('utf-8')
-            self.send_response(200)
-            self.send_header('Content-Type', 'application/json; charset=utf-8')
-            self.send_header('Access-Control-Allow-Origin', '*')
-            self.end_headers()
-            self.wfile.write(data)
+            folder_path = payload.get('path', '') if isinstance(payload, dict) else ''
+            real_target = resolve_allowed_folder(folder_path)
+            if real_target is None:
+                self.send_json({"success": False, "error": "Caminho de pasta não permitido"}, status=403)
+                return
+            ok = open_system_folder(real_target)
+            self.send_json({"success": ok}, status=200)
             return
 
         # 1. Comando do Controle Remoto Virtual (com suporte a Sessão Alvo - Issue #19)
@@ -1261,114 +1449,112 @@ class CineLocalStreamingHandler(http.server.SimpleHTTPRequestHandler):
 
         # 2. Sincronização de Progresso de Reprodução (Continuar Assistindo)
         if parsed.path == '/api/progress':
+            if not isinstance(payload, dict):
+                self.send_json({"status": "error", "message": "Payload JSON inválido"}, status=400)
+                return
             media_id = payload.get('id')
-            current_time = float(payload.get('currentTime', 0))
-            duration = float(payload.get('duration', 0))
-            item_info = payload.get('item', {})
+            try:
+                current_time = float(payload.get('currentTime', 0))
+                duration = float(payload.get('duration', 0))
+            except (ValueError, TypeError):
+                self.send_json({"status": "error", "message": "Valores numéricos inválidos"}, status=400)
+                return
+            if not (math.isfinite(current_time) and math.isfinite(duration)) or current_time < 0 or duration < 0:
+                self.send_json({"status": "error", "message": "Valores de tempo inválidos"}, status=400)
+                return
+            item_info = payload.get('item') if isinstance(payload.get('item'), dict) else {}
             
             if media_id:
-                state_data = load_user_state()
-                wp = state_data.get('watchProgress', {})
-                wl = state_data.get('watchedList', {})
-                
-                # Se duration for 0 ou desconhecida, estima com base no tipo
-                if duration <= 0:
-                    duration = 3000.0 if item_info.get('isEpisode') else 7200.0
-                
-                pct = int(round((current_time / duration) * 100)) if duration > 0 else int(payload.get('pct', 0))
-                pct = max(0, min(100, pct))
-                completed = bool(duration > 0 and (pct >= 90 or (current_time / duration) > 0.90 or payload.get('completed')))
-                now_ts = int(time.time() * 1000)
-                
-                ep_num = item_info.get('epNum', item_info.get('episodeNumber', None))
-                
-                wp[str(media_id)] = {
-                    "id": str(media_id),
-                    "currentTime": current_time,
-                    "duration": duration,
-                    "pct": pct,
-                    "completed": completed,
-                    "timestamp": now_ts,
-                    "updatedAt": int(time.time()),
-                    "title": item_info.get('title', ''),
-                    "posterPath": item_info.get('posterPath', ''),
-                    "type": 'episode' if item_info.get('isEpisode') else 'movie',
-                    "isEpisode": item_info.get('isEpisode', False),
-                    "seriesId": item_info.get('seriesId', None),
-                    "seriesTitle": item_info.get('seriesTitle', None),
-                    "seasonIdx": item_info.get('seasonIdx', None),
-                    "epNum": ep_num,
-                    "episodeNumber": ep_num
-                }
-                if completed:
-                    wl[str(media_id)] = True
+                with USER_STATE_LOCK:
+                    state_data = load_user_state()
+                    wp = state_data.get('watchProgress', {})
+                    wl = state_data.get('watchedList', {})
                     
-                state_data['watchProgress'] = wp
-                state_data['watchedList'] = wl
-                save_user_state(state_data)
+                    # Se duration for 0 ou desconhecida, estima com base no tipo
+                    if duration <= 0:
+                        duration = 3000.0 if item_info.get('isEpisode') else 7200.0
+                    
+                    pct = int(round((current_time / duration) * 100)) if duration > 0 else int(payload.get('pct', 0))
+                    pct = max(0, min(100, pct))
+                    completed = bool(duration > 0 and (pct >= 90 or (current_time / duration) > 0.90 or payload.get('completed')))
+                    now_ts = int(time.time() * 1000)
+                    
+                    ep_num = item_info.get('epNum', item_info.get('episodeNumber', None))
+                    
+                    wp[str(media_id)] = {
+                        "id": str(media_id),
+                        "currentTime": current_time,
+                        "duration": duration,
+                        "pct": pct,
+                        "completed": completed,
+                        "timestamp": now_ts,
+                        "updatedAt": int(time.time()),
+                        "title": item_info.get('title', ''),
+                        "posterPath": item_info.get('posterPath', ''),
+                        "type": 'episode' if item_info.get('isEpisode') else 'movie',
+                        "isEpisode": item_info.get('isEpisode', False),
+                        "seriesId": item_info.get('seriesId', None),
+                        "seriesTitle": item_info.get('seriesTitle', None),
+                        "seasonIdx": item_info.get('seasonIdx', None),
+                        "epNum": ep_num,
+                        "episodeNumber": ep_num
+                    }
+                    if completed:
+                        wl[str(media_id)] = True
+                        
+                    state_data['watchProgress'] = wp
+                    state_data['watchedList'] = wl
+                    save_user_state(state_data)
                 
-                res = json.dumps({"status": "ok", "id": media_id, "pct": pct, "completed": completed}).encode('utf-8')
-                self.send_response(200)
-                self.send_header('Content-Type', 'application/json; charset=utf-8')
-                self.send_header('Access-Control-Allow-Origin', '*')
-                self.end_headers()
-                self.wfile.write(res)
+                self.send_json({"status": "ok", "id": media_id, "pct": pct, "completed": completed})
                 return
             self.send_error(400, 'ID não informado')
             return
 
         # 2.1 Alternar Status de Assistido (Já Assistidos)
         if parsed.path == '/api/watched/toggle':
-            media_id = str(payload.get('id', ''))
+            media_id = str(payload.get('id', '')) if isinstance(payload, dict) else ''
             if media_id:
-                state_data = load_user_state()
-                wl = state_data.get('watchedList', {})
-                wp = state_data.get('watchProgress', {})
-                is_watched = not bool(wl.get(media_id))
-                if is_watched:
-                    wl[media_id] = True
-                    if media_id in wp:
-                        wp[media_id]['completed'] = True
-                        wp[media_id]['pct'] = 100
-                else:
-                    if media_id in wl:
-                        del wl[media_id]
-                    if media_id in wp:
-                        wp[media_id]['completed'] = False
-                state_data['watchedList'] = wl
-                state_data['watchProgress'] = wp
-                save_user_state(state_data)
-                res = json.dumps({"status": "ok", "id": media_id, "watched": is_watched}).encode('utf-8')
-                self.send_response(200)
-                self.send_header('Content-Type', 'application/json; charset=utf-8')
-                self.send_header('Access-Control-Allow-Origin', '*')
-                self.end_headers()
-                self.wfile.write(res)
+                with USER_STATE_LOCK:
+                    state_data = load_user_state()
+                    wl = state_data.get('watchedList', {})
+                    wp = state_data.get('watchProgress', {})
+                    is_watched = not bool(wl.get(media_id))
+                    if is_watched:
+                        wl[media_id] = True
+                        if media_id in wp:
+                            wp[media_id]['completed'] = True
+                            wp[media_id]['pct'] = 100
+                    else:
+                        if media_id in wl:
+                            del wl[media_id]
+                        if media_id in wp:
+                            wp[media_id]['completed'] = False
+                    state_data['watchedList'] = wl
+                    state_data['watchProgress'] = wp
+                    save_user_state(state_data)
+                self.send_json({"status": "ok", "id": media_id, "watched": is_watched})
                 return
             self.send_error(400, 'ID não informado')
             return
 
         # 3. Alternar Favorito (Minha Lista)
         if parsed.path == '/api/favorite/toggle':
-            media_id = str(payload.get('id', ''))
+            media_id = str(payload.get('id', '')) if isinstance(payload, dict) else ''
             if media_id:
-                state_data = load_user_state()
-                favs = state_data.get('favorites', [])
-                if media_id in favs:
-                    favs.remove(media_id)
-                    is_fav = False
-                else:
-                    favs.append(media_id)
-                    is_fav = True
-                state_data['favorites'] = favs
-                save_user_state(state_data)
+                with USER_STATE_LOCK:
+                    state_data = load_user_state()
+                    favs = state_data.get('favorites', [])
+                    if media_id in favs:
+                        favs.remove(media_id)
+                        is_fav = False
+                    else:
+                        favs.append(media_id)
+                        is_fav = True
+                    state_data['favorites'] = favs
+                    save_user_state(state_data)
                 
-                res = json.dumps({"status": "ok", "id": media_id, "isFavorite": is_fav, "favorites": favs}).encode('utf-8')
-                self.send_response(200)
-                self.send_header('Content-Type', 'application/json; charset=utf-8')
-                self.send_header('Access-Control-Allow-Origin', '*')
-                self.end_headers()
-                self.wfile.write(res)
+                self.send_json({"status": "ok", "id": media_id, "isFavorite": is_fav, "favorites": favs})
                 return
             self.send_error(400, 'ID não informado')
             return
@@ -1443,8 +1629,26 @@ class CineLocalStreamingHandler(http.server.SimpleHTTPRequestHandler):
             self.send_error(400, "Parâmetro 'url' obrigatório")
             return
 
+        ok, err_msg, status_code = is_safe_url(target_url, allow_local_torrent=False)
+        if not ok:
+            log_event("⚠️", "SEGURANÇA", f"SSRF bloqueado em /api/live_proxy: {target_url} ({err_msg})")
+            err_bytes = err_msg.encode('utf-8')
+            self.send_response(status_code)
+            self.send_header('Content-Type', 'text/plain; charset=utf-8')
+            self.send_header('Content-Length', str(len(err_bytes)))
+            self.end_headers()
+            if not is_head:
+                self.wfile.write(err_bytes)
+            return
+
         ref_param = query.get('ref', [None])[0] or query.get('referer', [None])[0]
         ua_param = query.get('ua', [None])[0] or query.get('agent', [None])[0]
+        if ref_param:
+            ref_param = re.sub(r'[\r\n\x00]', '', ref_param).strip()
+            if not ref_param.lower().startswith(('http://', 'https://')):
+                ref_param = None
+        if ua_param:
+            ua_param = re.sub(r'[\r\n\x00]', '', ua_param).strip() or None
 
         try:
             parsed_target = urllib.parse.urlparse(target_url)
@@ -1468,7 +1672,8 @@ class CineLocalStreamingHandler(http.server.SimpleHTTPRequestHandler):
                 req_headers['Range'] = self.headers['Range']
 
             req = urllib.request.Request(target_url, headers=req_headers)
-            with urllib.request.urlopen(req, timeout=20) as resp:
+            opener = urllib.request.build_opener(SafeRedirectHandler())
+            with opener.open(req, timeout=20) as resp:
                 final_url = resp.geturl()
                 content_type = resp.headers.get('Content-Type', '')
 
@@ -1543,13 +1748,28 @@ class CineLocalStreamingHandler(http.server.SimpleHTTPRequestHandler):
                 if not is_head:
                     shutil.copyfileobj(resp, self.wfile, length=128 * 1024)
 
+        except urllib.error.URLError as e:
+            reason_str = str(getattr(e, 'reason', e))
+            status = 403 if 'BLOQUEADO:' in reason_str else 502
+            try:
+                err_bytes = f"Live proxy error: {reason_str}".encode('utf-8')
+                self.send_response(status)
+                self.send_header('Content-Type', 'text/plain; charset=utf-8')
+                self.send_header('Content-Length', str(len(err_bytes)))
+                self.end_headers()
+                if not is_head:
+                    self.wfile.write(err_bytes)
+            except Exception:
+                pass
         except Exception as e:
             try:
+                err_bytes = f"Live proxy error: {str(e)}".encode('utf-8')
                 self.send_response(502)
                 self.send_header('Content-Type', 'text/plain; charset=utf-8')
-                self.send_header('Access-Control-Allow-Origin', '*')
+                self.send_header('Content-Length', str(len(err_bytes)))
                 self.end_headers()
-                self.wfile.write(f"Live proxy error: {str(e)}".encode('utf-8'))
+                if not is_head:
+                    self.wfile.write(err_bytes)
             except Exception:
                 pass
 
@@ -1592,6 +1812,23 @@ class CineLocalStreamingHandler(http.server.SimpleHTTPRequestHandler):
             self.handle_live_proxy(parsed, is_head=is_head)
             return
 
+        # Rotas de Buscador Online de Torrents & Espaço em Disco
+        if parsed.path == '/api/online_torrents/search':
+            self._handle_online_torrents_search(parsed, is_head=is_head)
+            return
+
+        if parsed.path == '/api/online_torrents/streams':
+            self._handle_online_torrents_streams(parsed, is_head=is_head)
+            return
+
+        if parsed.path == '/api/online_torrents/saved_files':
+            self._handle_online_torrents_saved_files(is_head=is_head)
+            return
+
+        if parsed.path == '/api/disk_space':
+            self._handle_disk_space(is_head=is_head)
+            return
+
         # Rota de Status da Central de Ferramentas (Issue #17)
         if parsed.path == '/api/tools/status':
             status_payload = {
@@ -1606,21 +1843,16 @@ class CineLocalStreamingHandler(http.server.SimpleHTTPRequestHandler):
                 },
                 "disks": get_disk_space_info()
             }
-            data = json.dumps(status_payload, ensure_ascii=False).encode('utf-8')
-            self.send_response(200)
-            self.send_header('Content-Type', 'application/json; charset=utf-8')
-            self.send_header('Access-Control-Allow-Origin', '*')
-            self.end_headers()
-            self.wfile.write(data)
+            self.send_json(status_payload, is_head=is_head)
             return
 
         # Rotas de Torrent Streaming (Issue #16)
         if parsed.path.startswith('/api/torrent/'):
-            self.proxy_torrent_api('GET')
+            self.proxy_torrent_api('GET', is_head=is_head)
             return
 
         if parsed.path.startswith('/webtorrent/'):
-            self.proxy_webtorrent_stream()
+            self.proxy_webtorrent_stream(is_head=is_head)
             return
 
         # Suporte a PWA Manifest e Service Worker
@@ -1634,7 +1866,8 @@ class CineLocalStreamingHandler(http.server.SimpleHTTPRequestHandler):
                 self.send_header('Content-Length', str(len(data)))
                 self.send_header('Access-Control-Allow-Origin', '*')
                 self.end_headers()
-                self.wfile.write(data)
+                if not is_head:
+                    self.wfile.write(data)
                 return
 
         if parsed.path == '/sw.js':
@@ -1648,7 +1881,8 @@ class CineLocalStreamingHandler(http.server.SimpleHTTPRequestHandler):
                 self.send_header('Service-Worker-Allowed', '/')
                 self.send_header('Access-Control-Allow-Origin', '*')
                 self.end_headers()
-                self.wfile.write(data)
+                if not is_head:
+                    self.wfile.write(data)
                 return
 
         if parsed.path in ('/icon-192.png', '/icon-512.png'):
@@ -1661,7 +1895,8 @@ class CineLocalStreamingHandler(http.server.SimpleHTTPRequestHandler):
                 self.send_header('Content-Length', str(len(data)))
                 self.send_header('Access-Control-Allow-Origin', '*')
                 self.end_headers()
-                self.wfile.write(data)
+                if not is_head:
+                    self.wfile.write(data)
                 return
 
         # Atalho para o Controle Remoto Virtual
@@ -1679,6 +1914,8 @@ class CineLocalStreamingHandler(http.server.SimpleHTTPRequestHandler):
             self.send_header('Connection', 'keep-alive')
             self.send_header('Access-Control-Allow-Origin', '*')
             self.end_headers()
+            if is_head:
+                return
             
             q = REMOTE_HUB.subscribe()
             try:
@@ -1702,27 +1939,19 @@ class CineLocalStreamingHandler(http.server.SimpleHTTPRequestHandler):
         # Fallback polling para o Controle Remoto
         if parsed.path == '/api/remote/poll':
             query_params = urllib.parse.parse_qs(parsed.query)
-            since_id = int(query_params.get('since', ['0'])[0])
+            try:
+                since_id = int(query_params.get('since', ['0'])[0])
+            except (ValueError, TypeError):
+                self.send_json({"status": "error", "message": "Parâmetro 'since' inválido"}, status=400, is_head=is_head)
+                return
             events = REMOTE_HUB.get_events_since(since_id)
-            data = json.dumps({"events": events}, ensure_ascii=False).encode('utf-8')
-            self.send_response(200)
-            self.send_header('Content-Type', 'application/json; charset=utf-8')
-            self.send_header('Content-Length', str(len(data)))
-            self.send_header('Access-Control-Allow-Origin', '*')
-            self.end_headers()
-            self.wfile.write(data)
+            self.send_json({"events": events}, is_head=is_head)
             return
 
         # Estado global do usuário (Progresso, Favoritos e Assistidos)
         if parsed.path == '/api/user_state':
             state_data = load_user_state()
-            data = json.dumps(state_data, ensure_ascii=False).encode('utf-8')
-            self.send_response(200)
-            self.send_header('Content-Type', 'application/json; charset=utf-8')
-            self.send_header('Content-Length', str(len(data)))
-            self.send_header('Access-Control-Allow-Origin', '*')
-            self.end_headers()
-            self.wfile.write(data)
+            self.send_json(state_data, is_head=is_head)
             return
 
         # Exportação de Backup do Progresso e Favoritos (Issue #14)
@@ -1736,20 +1965,15 @@ class CineLocalStreamingHandler(http.server.SimpleHTTPRequestHandler):
             self.send_header('Content-Length', str(len(data)))
             self.send_header('Access-Control-Allow-Origin', '*')
             self.end_headers()
-            self.wfile.write(data)
+            if not is_head:
+                self.wfile.write(data)
             log_event("💾", "BACKUP EXPORT", f"Backup gerado e exportado para {client_ip}")
             return
 
         # Filmes em Cartaz nos Cinemas (TMDb Now Playing)
         if parsed.path == '/api/cinema_releases':
             releases_data = get_cinema_releases()
-            data = json.dumps(releases_data, ensure_ascii=False).encode('utf-8')
-            self.send_response(200)
-            self.send_header('Content-Type', 'application/json; charset=utf-8')
-            self.send_header('Content-Length', str(len(data)))
-            self.send_header('Access-Control-Allow-Origin', '*')
-            self.end_headers()
-            self.wfile.write(data)
+            self.send_json(releases_data, is_head=is_head)
             return
 
         # Detecção de faixas de áudio do arquivo
@@ -1761,13 +1985,7 @@ class CineLocalStreamingHandler(http.server.SimpleHTTPRequestHandler):
                 self.send_error(404, 'Arquivo de vídeo não encontrado ou caminho inválido')
                 return
             info_data = get_audio_streams_info(full_movie_path)
-            data = json.dumps(info_data, ensure_ascii=False).encode('utf-8')
-            self.send_response(200)
-            self.send_header('Content-Type', 'application/json; charset=utf-8')
-            self.send_header('Content-Length', str(len(data)))
-            self.send_header('Access-Control-Allow-Origin', '*')
-            self.end_headers()
-            self.wfile.write(data)
+            self.send_json(info_data, is_head=is_head)
             return
 
         # Busca e download automático de legendas online
@@ -1781,13 +1999,7 @@ class CineLocalStreamingHandler(http.server.SimpleHTTPRequestHandler):
             
             if not video_rel and not title and not imdb:
                 res_data = {"success": False, "status": "error", "message": "Identificador do vídeo ou título não fornecido"}
-                data = json.dumps(res_data, ensure_ascii=False).encode('utf-8')
-                self.send_response(400)
-                self.send_header('Content-Type', 'application/json; charset=utf-8')
-                self.send_header('Content-Length', str(len(data)))
-                self.send_header('Access-Control-Allow-Origin', '*')
-                self.end_headers()
-                self.wfile.write(data)
+                self.send_json(res_data, status=400, is_head=is_head)
                 return
             
             res_data = download_online_subtitle(
@@ -1797,41 +2009,20 @@ class CineLocalStreamingHandler(http.server.SimpleHTTPRequestHandler):
                 season=season,
                 episode=episode
             )
-            data = json.dumps(res_data, ensure_ascii=False).encode('utf-8')
             status_code = 200 if res_data.get('success') else 404
-            self.send_response(status_code)
-            self.send_header('Content-Type', 'application/json; charset=utf-8')
-            self.send_header('Content-Length', str(len(data)))
-            self.send_header('Access-Control-Allow-Origin', '*')
-            self.end_headers()
-            self.wfile.write(data)
+            self.send_json(res_data, status=status_code, is_head=is_head)
             return
         
-        # Redireciona a raiz para a aplicação CineLocal
-        if parsed.path in ('/', '', '/index.html'):
+        # Redireciona a raiz e /app/ para a aplicação CineLocal
+        if parsed.path in ('/', '', '/index.html', '/app', '/app/'):
             if should_log_activity(('ui', client_ip), 10):
                 log_event("🌐", "INTERFACE", f"Cliente conectado ({client_ip})")
             self.send_response(302)
             self.send_header('Location', '/app/index.html')
             self.end_headers()
             return
-
-        # Suporte a arquivos estáticos do PWA na raiz
-        if parsed.path in ('/manifest.json', '/sw.js', '/icon-192.png', '/icon-512.png'):
-            target_f = os.path.join(APP_DIR, parsed.path.lstrip('/'))
-            if os.path.exists(target_f):
-                content_type = 'application/manifest+json' if parsed.path.endswith('.json') else ('application/javascript' if parsed.path.endswith('.js') else 'image/png')
-                with open(target_f, 'rb') as f:
-                    data = f.read()
-                self.send_response(200)
-                self.send_header('Content-Type', content_type)
-                self.send_header('Content-Length', str(len(data)))
-                self.send_header('Cache-Control', 'no-cache, no-store, must-revalidate')
-                self.end_headers()
-                self.wfile.write(data)
-                return
             
-        if parsed.path in ('/app/index.html', '/app/'):
+        if parsed.path == '/app/index.html':
             if should_log_activity(('ui', client_ip), 10):
                 log_event("🌐", "INTERFACE", f"Cliente conectado ({client_ip})")
 
@@ -1847,7 +2038,7 @@ class CineLocalStreamingHandler(http.server.SimpleHTTPRequestHandler):
             ffmpeg_bin = get_ffmpeg_bin()
             local_ip = get_local_ip()
             hostname = socket.gethostname().lower()
-            data = json.dumps({
+            self.send_json({
                 "vlcAvailable": bool(vlc_bin),
                 "vlcPath": vlc_bin or "",
                 "ffmpegAvailable": bool(ffmpeg_bin),
@@ -1857,13 +2048,7 @@ class CineLocalStreamingHandler(http.server.SimpleHTTPRequestHandler):
                 "genericUrl": f"http://cinelocal.local:{PORT}/",
                 "hostname": hostname,
                 "hostnameUrl": f"http://{hostname}.local:{PORT}/"
-            }, ensure_ascii=False).encode('utf-8')
-            self.send_response(200)
-            self.send_header('Content-Type', 'application/json; charset=utf-8')
-            self.send_header('Content-Length', str(len(data)))
-            self.send_header('Access-Control-Allow-Origin', '*')
-            self.end_headers()
-            self.wfile.write(data)
+            }, is_head=is_head)
             return
 
         # API para extrair legendas embutidas em MKV/MP4
@@ -1875,13 +2060,7 @@ class CineLocalStreamingHandler(http.server.SimpleHTTPRequestHandler):
                     res = {"success": False, "message": "Caminho de vídeo inválido ou não fornecido"}
                 else:
                     res = extract_embedded_subtitles(video_rel)
-                data = json.dumps(res, ensure_ascii=False).encode('utf-8')
-                self.send_response(200)
-                self.send_header('Content-Type', 'application/json; charset=utf-8')
-                self.send_header('Content-Length', str(len(data)))
-                self.send_header('Access-Control-Allow-Origin', '*')
-                self.end_headers()
-                self.wfile.write(data)
+                self.send_json(res, is_head=is_head)
                 return
             except Exception as e:
                 self.send_error(500, f'Erro na extração de legendas: {e}')
@@ -1895,13 +2074,7 @@ class CineLocalStreamingHandler(http.server.SimpleHTTPRequestHandler):
                 if force_refresh and should_log_activity(('catalog_refresh', client_ip), 5):
                     log_event("⚡", "CATÁLOGO", f"Recompilação de catálogo solicitada por {client_ip}")
                 catalog = get_cached_catalog(force_refresh=force_refresh)
-                data = json.dumps(catalog, ensure_ascii=False).encode('utf-8')
-                self.send_response(200)
-                self.send_header('Content-Type', 'application/json; charset=utf-8')
-                self.send_header('Content-Length', str(len(data)))
-                self.send_header('Access-Control-Allow-Origin', '*')
-                self.end_headers()
-                self.wfile.write(data)
+                self.send_json(catalog, is_head=is_head)
                 return
             except Exception as e:
                 log_event("❌", "ERRO", f"Falha ao carregar catálogo: {e}")
@@ -1914,17 +2087,19 @@ class CineLocalStreamingHandler(http.server.SimpleHTTPRequestHandler):
                 query_params = urllib.parse.parse_qs(parsed.query)
                 video_rel = query_params.get('path', [''])[0]
                 stream_url = query_params.get('url', [''])[0]
-                if not stream_url and video_rel.startswith(('http://', 'https://')):
+                if not stream_url and video_rel.startswith(('http://', 'https://', 'file://', 'ftp://', 'gopher://', 'pipe:', '-')):
                     stream_url = video_rel
+
+                if stream_url:
+                    ok, err_msg, status_code = is_safe_url(stream_url, allow_local_torrent=True)
+                    if not ok:
+                        log_event("⚠️", "SEGURANÇA", f"URL bloqueada em /api/open_vlc: {stream_url} ({err_msg})")
+                        self.send_json({"status": "error", "message": err_msg}, status=status_code, is_head=is_head)
+                        return
 
                 vlc_bin = get_vlc_path()
                 if not vlc_bin or not os.path.exists(vlc_bin):
-                    response_data = json.dumps({"status": "error", "message": "VLC Media Player não encontrado no computador"}).encode('utf-8')
-                    self.send_response(404)
-                    self.send_header('Content-Type', 'application/json; charset=utf-8')
-                    self.send_header('Access-Control-Allow-Origin', '*')
-                    self.end_headers()
-                    self.wfile.write(response_data)
+                    self.send_json({"status": "error", "message": "VLC Media Player não encontrado no computador"}, status=404, is_head=is_head)
                     return
 
                 creation_flag = (subprocess.CREATE_NEW_PROCESS_GROUP | 0x00000008) if sys.platform == 'win32' else 0
@@ -1933,61 +2108,60 @@ class CineLocalStreamingHandler(http.server.SimpleHTTPRequestHandler):
                 if stream_url:
                     vlc_cmd = [vlc_bin, stream_url]
                     title_param = query_params.get('title', [''])[0]
-                    if title_param:
-                        sub_candidate = os.path.join(APP_DIR, 'data', 'torrent_cache', f"{title_param}.pt.srt")
-                        if os.path.exists(sub_candidate):
+                    safe_title = re.sub(r'[^\w\s-]', '', title_param).strip()
+                    if safe_title:
+                        cache_dir = os.path.realpath(os.path.join(APP_DIR, 'data', 'torrent_cache'))
+                        sub_candidate = os.path.realpath(os.path.join(cache_dir, f"{safe_title}.pt.srt"))
+                        if sub_candidate.startswith(cache_dir + os.sep) and os.path.exists(sub_candidate):
                             vlc_cmd.extend(['--sub-file', sub_candidate])
-                    subprocess.Popen(vlc_cmd, stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, close_fds=True, creationflags=creation_flag)
-                    log_event("🚀", "VLC TORRENT", f"Abrindo stream no VLC: {stream_url} ({client_ip})")
-                    response_data = json.dumps({"status": "ok", "message": "VLC iniciado com streaming", "vlc": vlc_bin}).encode('utf-8')
-                    self.send_response(200)
-                    self.send_header('Content-Type', 'application/json; charset=utf-8')
-                    self.send_header('Access-Control-Allow-Origin', '*')
-                    self.end_headers()
-                    self.wfile.write(response_data)
+                    if not is_head:
+                        subprocess.Popen(vlc_cmd, stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, close_fds=True, creationflags=creation_flag)
+                        log_event("🚀", "VLC TORRENT", f"Abrindo stream no VLC: {stream_url} ({client_ip})")
+                    self.send_json({"status": "ok", "message": "VLC iniciado com streaming", "vlc": vlc_bin}, is_head=is_head)
                     return
 
                 # 2. Reprodução de Arquivo Local em disco
                 full_movie_path = safe_resolve_media_path(MOVIES_DIR, video_rel) if video_rel else None
                 if full_movie_path and os.path.exists(full_movie_path):
-                    record_watch_for_path(full_movie_path)
-                    vlc_cmd = [vlc_bin, full_movie_path]
-                    base_no_ext = os.path.splitext(full_movie_path)[0]
-                    candidate_srt = base_no_ext + '.srt'
-                    if os.path.exists(candidate_srt):
-                        vlc_cmd.extend(['--sub-file', candidate_srt])
-                    subprocess.Popen(vlc_cmd, stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, close_fds=True, creationflags=creation_flag)
-                    movie_name = os.path.basename(full_movie_path)
-                    log_event("🚀", "VLC EXTERNO", f"Abrindo '{movie_name}' ({client_ip})")
-                    response_data = json.dumps({"status": "ok", "message": "VLC iniciado", "vlc": vlc_bin}).encode('utf-8')
-                    self.send_response(200)
-                    self.send_header('Content-Type', 'application/json; charset=utf-8')
-                    self.send_header('Access-Control-Allow-Origin', '*')
-                    self.end_headers()
-                    self.wfile.write(response_data)
+                    if not is_head:
+                        record_watch_for_path(full_movie_path)
+                        vlc_cmd = [vlc_bin, full_movie_path]
+                        base_no_ext = os.path.splitext(full_movie_path)[0]
+                        candidate_srt = base_no_ext + '.srt'
+                        if os.path.exists(candidate_srt):
+                            vlc_cmd.extend(['--sub-file', candidate_srt])
+                        subprocess.Popen(vlc_cmd, stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, close_fds=True, creationflags=creation_flag)
+                        movie_name = os.path.basename(full_movie_path)
+                        log_event("🚀", "VLC EXTERNO", f"Abrindo '{movie_name}' ({client_ip})")
+                    self.send_json({"status": "ok", "message": "VLC iniciado", "vlc": vlc_bin}, is_head=is_head)
                     return
                 else:
-                    response_data = json.dumps({"status": "error", "message": "Arquivo não encontrado no disco"}).encode('utf-8')
-                    self.send_response(404)
-                    self.send_header('Content-Type', 'application/json; charset=utf-8')
-                    self.send_header('Access-Control-Allow-Origin', '*')
-                    self.end_headers()
-                    self.wfile.write(response_data)
+                    self.send_json({"status": "error", "message": "Arquivo não encontrado no disco"}, status=404, is_head=is_head)
                     return
             except Exception as e:
                 self.send_error(500, f'Erro ao abrir no VLC: {e}')
+                return
         # API de streaming em tempo real com áudio compatível para navegador/TV
         if parsed.path == '/api/stream':
             try:
                 query_params = urllib.parse.parse_qs(parsed.query)
                 video_rel = query_params.get('path', [''])[0]
                 stream_url = query_params.get('url', [''])[0]
-                if not stream_url and video_rel.startswith(('http://', 'https://')):
+                if not stream_url and video_rel.startswith(('http://', 'https://', 'file://', 'ftp://', 'gopher://', 'pipe:', '-')):
                     stream_url = video_rel
+
+                if stream_url:
+                    ok, err_msg, status_code = is_safe_url(stream_url, allow_local_torrent=True)
+                    if not ok:
+                        log_event("⚠️", "SEGURANÇA", f"URL bloqueada em /api/stream: {stream_url} ({err_msg})")
+                        self.send_error(status_code, err_msg)
+                        return
 
                 ss_raw = query_params.get('ss', ['0'])[0]
                 try:
                     seek_val = max(0.0, float(ss_raw))
+                    if not math.isfinite(seek_val):
+                        seek_val = 0.0
                 except (ValueError, TypeError):
                     seek_val = 0.0
                 
@@ -2008,8 +2182,19 @@ class CineLocalStreamingHandler(http.server.SimpleHTTPRequestHandler):
                         return
                     input_source = full_movie_path
                     audio_idx = query_params.get('audio', [''])[0] or get_best_audio_stream(full_movie_path)
+                    if not re.fullmatch(r'\d+', str(audio_idx)):
+                        self.send_error(400, 'Parâmetro audio inválido')
+                        return
                     map_audio = f"0:{audio_idx}"
                     movie_name = os.path.basename(full_movie_path)
+
+                if is_head:
+                    self.send_response(200)
+                    self.send_header('Content-Type', 'video/mp4')
+                    self.send_header('Access-Control-Allow-Origin', '*')
+                    self.send_header('Cache-Control', 'no-cache')
+                    self.end_headers()
+                    return
 
                 log_event("🔊", "DIRECT STREAM", f"Remuxando stream AAC para '{movie_name}' ({client_ip})")
 
@@ -2022,7 +2207,7 @@ class CineLocalStreamingHandler(http.server.SimpleHTTPRequestHandler):
                     "-ss", str(seek_val),
                 ]
                 if stream_url:
-                    cmd.extend(["-probesize", "1000000", "-analyzeduration", "1000000", "-fflags", "+nobuffer+discardcorrupt"])
+                    cmd.extend(["-probesize", "1000000", "-analyzeduration", "1000000", "-fflags", "+nobuffer+discardcorrupt", "-protocol_whitelist", "http,https,tcp,tls,crypto"])
                 cmd.extend([
                     "-i", input_source,
                     "-map", "0:v:0",
@@ -2063,22 +2248,26 @@ class CineLocalStreamingHandler(http.server.SimpleHTTPRequestHandler):
                 self.send_error(500, f'Erro no streaming: {e}')
                 return
         
+        if is_head:
+            return super().do_HEAD()
         return super().do_GET()
 
     def send_head(self):
         """Suporte a HTTP 206 Partial Content / Range para seek rápido em vídeos"""
+        self._range_remaining = None
         path = self.translate_path(self.path)
         real_base = os.path.realpath(MOVIES_DIR)
-        real_videos = os.path.realpath(get_system_videos_dir())
+        real_videos = os.path.realpath(USER_CINELOCAL_DIR)
         real_target = os.path.realpath(path)
         is_in_movies = (real_target == real_base or real_target.startswith(real_base + os.sep))
         is_in_videos = (real_target == real_videos or real_target.startswith(real_videos + os.sep))
-        if not (is_in_movies or is_in_videos):
+        if not (is_in_movies or is_in_videos) or not is_allowed_static_path(real_target, self.path):
             self.send_error(403, 'Acesso proibido')
             return None
 
         if os.path.isdir(path):
-            return super().send_head()
+            self.send_error(403, 'Listagem de diretório não permitida')
+            return None
             
         if not os.path.exists(path):
             self.send_error(404, 'Arquivo não encontrado')
@@ -2113,30 +2302,53 @@ class CineLocalStreamingHandler(http.server.SimpleHTTPRequestHandler):
         size = fs[6]
         
         range_header = self.headers.get('Range')
-        if range_header and range_header.startswith('bytes='):
-            try:
-                parts = range_header.split('=')[1].strip().split('-')
-                start = int(parts[0]) if parts[0] else 0
-                end = int(parts[1]) if parts[1] else size - 1
-                if start >= size:
-                    self.send_error(416, 'Requested range not satisfiable')
-                    f.close()
-                    return None
-                end = min(end, size - 1)
-                length = end - start + 1
-                
-                self.send_response(206)
-                self.send_header('Content-Type', ctype)
-                self.send_header('Content-Range', f'bytes {start}-{end}/{size}')
-                self.send_header('Content-Length', str(length))
-                self.send_header('Accept-Ranges', 'bytes')
-                self.send_header('Access-Control-Allow-Origin', '*')
-                self.end_headers()
-                
-                f.seek(start)
-                return f
-            except Exception:
-                pass
+        if range_header and range_header.lower().startswith('bytes='):
+            spec = range_header[6:].split(',')[0].strip()
+            if '-' in spec:
+                start_str, end_str = [p.strip() for p in spec.split('-', 1)]
+                if start_str != '' or end_str != '':
+                    if size == 0:
+                        self.send_response(416)
+                        self.send_header('Content-Range', 'bytes */0')
+                        self.send_header('Content-Length', '0')
+                        self.end_headers()
+                        f.close()
+                        return None
+                    try:
+                        if start_str == '':
+                            suffix = int(end_str)
+                            if suffix <= 0:
+                                raise IndexError("suffix <= 0")
+                            start = max(0, size - suffix)
+                            end = size - 1
+                        else:
+                            start = int(start_str)
+                            end = int(end_str) if end_str != '' else size - 1
+                            if start < 0 or start >= size or end < start:
+                                raise IndexError("range out of bounds")
+                            end = min(end, size - 1)
+                    except IndexError:
+                        self.send_response(416)
+                        self.send_header('Content-Range', f'bytes */{size}')
+                        self.send_header('Content-Length', '0')
+                        self.end_headers()
+                        f.close()
+                        return None
+                    except ValueError:
+                        start = None
+
+                    if start is not None:
+                        length = end - start + 1
+                        self._range_remaining = length
+                        self.send_response(206)
+                        self.send_header('Content-Type', ctype)
+                        self.send_header('Content-Range', f'bytes {start}-{end}/{size}')
+                        self.send_header('Content-Length', str(length))
+                        self.send_header('Accept-Ranges', 'bytes')
+                        self.send_header('Access-Control-Allow-Origin', '*')
+                        self.end_headers()
+                        f.seek(start)
+                        return f
         
         self.send_response(200)
         self.send_header('Content-Type', ctype)
