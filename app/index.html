@@ -8944,6 +8944,9 @@
         <button class="chip" data-filter="standalone" onclick="setMovieFilter('standalone')">Filmes Avulsos</button>
         <button class="chip" data-filter="4k" onclick="setMovieFilter('4k')">4K UHD</button>
         <button class="chip" data-filter="1080p" onclick="setMovieFilter('1080p')">1080p</button>
+        <button class="chip" data-filter="m3u" onclick="setMovieFilter('m3u')">Lista M3U</button>
+        <button class="chip" data-filter="local" onclick="setMovieFilter('local')">Locais</button>
+        <button class="chip dpad-focusable" onclick="openM3uVodModal()" style="background: rgba(16,185,129,0.16); border-color: rgba(16,185,129,0.45); color: #6ee7b7;">📥 Importar M3U8</button>
         <select id="genreSelectFilter" onchange="setMovieGenreFilter(this.value)" class="filter-select" title="Filtrar por Gênero">
           <option value="">Gênero: Todos</option>
         </select>
@@ -8960,6 +8963,7 @@
     <div id="moviesGrid" class="grid-layout">
       <!-- Grid de Filmes -->
     </div>
+    <div id="moviesPaginationWrap" style="display:flex; justify-content:center; align-items:center; gap:12px; padding:24px 0 12px;"></div>
   </main>
 
   <!-- VIEW 3: SÉRIES (CATÁLOGO DEDICADO) -->
@@ -8969,11 +8973,21 @@
         <h2>Séries e Temporadas</h2>
         <p id="seriesCountLabel">Séries organizadas em episódios</p>
       </div>
+      <div class="filter-chips">
+        <button class="chip active" data-series-filter="all" onclick="setSeriesFilter('all')">Todas</button>
+        <button class="chip" data-series-filter="local" onclick="setSeriesFilter('local')">Locais</button>
+        <button class="chip" data-series-filter="m3u" onclick="setSeriesFilter('m3u')">Lista M3U</button>
+        <select id="seriesGroupFilter" onchange="setSeriesGroupFilter(this.value)" class="filter-select" title="Filtrar por Plataforma / Categoria">
+          <option value="">Categoria: Todas</option>
+        </select>
+        <button class="chip dpad-focusable" onclick="openM3uVodModal()" style="background: rgba(16,185,129,0.16); border-color: rgba(16,185,129,0.45); color: #6ee7b7;">📥 Importar M3U8</button>
+      </div>
     </div>
 
     <div id="seriesGrid" class="grid-layout">
       <!-- Grid de Séries -->
     </div>
+    <div id="seriesPaginationWrap" style="display:flex; justify-content:center; align-items:center; gap:12px; padding:24px 0 12px;"></div>
   </main>
 
   <!-- VIEW DEDICADA: BUSCA INTELIGENTE (#searchView) -->
@@ -9011,6 +9025,7 @@
     <div id="searchResultsGrid" class="grid-layout search-results-grid">
       <!-- Grid de Resultados de Busca -->
     </div>
+    <div id="searchPaginationWrap" style="display:flex; justify-content:center; align-items:center; gap:12px; padding:24px 0 12px;"></div>
   </main>
 
   <!-- VIEW DEDICADA: CONFIGURAÇÕES & CENTRAL DO CINELOCAL (#settingsView) -->
@@ -9250,6 +9265,28 @@
         </div>
         <button class="settings-btn-primary dpad-focusable" onclick="openMcuTrackerModal()">
           <span>Abrir Rastreador MCU</span>
+        </button>
+      </div>
+
+      <!-- Painel 9: Listas M3U8 VOD (Filmes e Séries) -->
+      <div class="settings-panel">
+        <div>
+          <div class="settings-panel-title">
+            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/><line x1="16" y1="13" x2="8" y2="13"/><line x1="16" y1="17" x2="8" y2="17"/></svg>
+            Listas M3U8 (Filmes e Séries)
+          </div>
+          <div class="settings-panel-desc">Importe arquivos .m3u/.m3u8 locais ou via URL com milhares de filmes e séries organizados no catálogo.</div>
+          <div class="settings-field-row">
+            <span class="settings-field-label">Listas Ativas</span>
+            <span class="settings-field-value" id="settingsM3uStatus">Nenhuma lista</span>
+          </div>
+          <div class="settings-field-row">
+            <span class="settings-field-label">Títulos M3U8</span>
+            <span class="settings-field-value" id="settingsM3uCounts">0 filmes • 0 séries</span>
+          </div>
+        </div>
+        <button class="settings-btn-primary dpad-focusable" onclick="openM3uVodModal()">
+          <span>Gerenciar Listas M3U8</span>
         </button>
       </div>
     </div>
@@ -10402,10 +10439,75 @@
           </button>
         </div>
 
+        <div style="background: rgba(16,185,129,0.08); border: 1px solid rgba(16,185,129,0.28); border-radius: 12px; padding: 14px; margin-top: 10px; display: flex; justify-content: space-between; align-items: center; gap: 12px;">
+          <div>
+            <div style="font-size: 14px; font-weight: 700; color: #6ee7b7;">🎬 Arquivo .M3U8 com Filmes e Séries?</div>
+            <div style="font-size: 12px; color: #94a3b8;">Importe listas grandes de filmes e séries diretamente para o catálogo de Filmes e Séries.</div>
+          </div>
+          <button class="btn-profile-action" onclick="closeIptvModal(); openM3uVodModal();" style="background: #059669; border-color: #059669; color: #fff; padding: 8px 16px; font-size: 13px; white-space: nowrap;">
+            <span>📥 Importar VOD</span>
+          </button>
+        </div>
+
         <div style="display: flex; justify-content: flex-end; gap: 10px; margin-top: 14px;">
           <button class="btn-profile-action" onclick="saveCustomIptvChannel()" style="background: var(--primary); border-color: var(--primary); color: #fff; padding: 12px 24px;">
             <span>➕ Adicionar Canal</span>
           </button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- MODAL DE IMPORTAÇÃO E GERENCIAMENTO DE LISTAS M3U8 VOD (#m3uVodModal) -->
+  <div id="m3uVodModal" class="profile-switch-modal" onclick="if(event.target===this)closeM3uVodModal()">
+    <div class="profile-switch-box" style="max-width: 720px; text-align: left; max-height: 88vh; overflow-y: auto;">
+      <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 18px; border-bottom: 1px solid rgba(255,255,255,0.08); padding-bottom: 14px;">
+        <h2 style="font-size: 22px; font-weight: 800; color: #fff; margin: 0; display: flex; align-items: center; gap: 10px;">
+          <span>🎬 Importar Lista M3U / M3U8 (Filmes e Séries)</span>
+        </h2>
+        <button class="btn-profile-action dpad-focusable" onclick="closeM3uVodModal()" style="padding: 6px 14px;">✕ Fechar</button>
+      </div>
+
+      <p style="color: #94a3b8; font-size: 14px; line-height: 1.5; margin-bottom: 18px;">
+        Carregue seu arquivo <strong style="color:#e2e8f0;">.m3u</strong> ou <strong style="color:#e2e8f0;">.m3u8</strong> (suporta milhares de filmes e séries com agrupamento por temporadas/episódios) ou informe uma URL. A lista fica salva localmente no servidor para PC, celular e Smart TV.
+      </p>
+
+      <div style="display: flex; flex-direction: column; gap: 14px;">
+        <div>
+          <label style="color: #cbd5e1; font-size: 13px; font-weight: 700; display: block; margin-bottom: 6px;">Nome da Lista (Opcional):</label>
+          <input type="text" id="m3uVodNameInput" class="dpad-focusable" placeholder="Ex: Minha Lista Filmes & Séries" style="width: 100%; padding: 11px 14px; border-radius: 12px; background: rgba(255,255,255,0.08); border: 1.5px solid rgba(255,255,255,0.15); color: #fff; font-size: 14px; outline: none; box-sizing: border-box;">
+        </div>
+
+        <div style="background: rgba(255,255,255,0.04); border: 1.5px dashed rgba(255,255,255,0.18); border-radius: 14px; padding: 16px;">
+          <div style="font-size: 14px; font-weight: 700; color: #fff; margin-bottom: 8px;">📂 Importar de Arquivo Local (.m3u / .m3u8)</div>
+          <div style="display: flex; gap: 10px; align-items: center; flex-wrap: wrap;">
+            <input type="file" id="m3uVodFileInput" accept=".m3u,.m3u8,text/plain" style="flex: 1; min-width: 220px; color: #cbd5e1; font-size: 13px;">
+            <button id="btnImportM3uFile" class="btn-profile-action dpad-focusable" onclick="importM3uVodFromFile()" style="background: #10b981; border-color: #10b981; color: #fff; padding: 10px 18px; font-size: 13px; white-space: nowrap;">
+              <span>📥 Importar Arquivo</span>
+            </button>
+          </div>
+        </div>
+
+        <div style="background: rgba(59,130,246,0.06); border: 1px solid rgba(59,130,246,0.22); border-radius: 14px; padding: 16px;">
+          <div style="font-size: 14px; font-weight: 700; color: #93c5fd; margin-bottom: 8px;">🌐 Ou Importar via URL (.m3u / .m3u8)</div>
+          <div style="display: flex; gap: 10px; align-items: center; flex-wrap: wrap;">
+            <input type="text" id="m3uVodUrlInput" class="dpad-focusable" placeholder="https://exemplo.com/lista.m3u8" style="flex: 1; min-width: 220px; padding: 11px 14px; border-radius: 12px; background: rgba(255,255,255,0.08); border: 1.5px solid rgba(255,255,255,0.15); color: #fff; font-size: 14px; outline: none; box-sizing: border-box;">
+            <button id="btnImportM3uUrl" class="btn-profile-action dpad-focusable" onclick="importM3uVodFromUrl()" style="background: #2563eb; border-color: #2563eb; color: #fff; padding: 10px 18px; font-size: 13px; white-space: nowrap;">
+              <span>🌐 Importar URL</span>
+            </button>
+          </div>
+        </div>
+
+        <div id="m3uVodStatusBox" style="display: none; padding: 12px 14px; border-radius: 12px; font-size: 13px; line-height: 1.45; background: rgba(255,255,255,0.06); color: #e2e8f0;"></div>
+
+        <div style="margin-top: 6px; border-top: 1px solid rgba(255,255,255,0.08); padding-top: 14px;">
+          <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 10px;">
+            <div style="font-size: 14px; font-weight: 800; color: #fff;">📚 Listas Importadas</div>
+            <button id="btnDeleteAllM3u" class="btn-profile-action dpad-focusable" onclick="deleteAllM3uVodPlaylists()" style="display: none; padding: 6px 12px; font-size: 12px; background: rgba(239,68,68,0.16); border-color: rgba(239,68,68,0.4); color: #fca5a5;">🗑️ Remover Todas</button>
+          </div>
+          <div id="m3uVodPlaylistsList" style="display: flex; flex-direction: column; gap: 8px;">
+            <div style="color: #94a3b8; font-size: 13px;">Nenhuma lista M3U8 importada ainda.</div>
+          </div>
         </div>
       </div>
     </div>
@@ -10691,6 +10793,42 @@ function escapeHtml(str) {
     .replace(/'/g, '&#039;');
 }
 
+function safeMediaUrl(url) {
+  if (!url) return '';
+  const trimmed = String(url).trim();
+  if (/^(https?:|blob:|data:|\/api\/)/i.test(trimmed)) {
+    return trimmed.replace(/ /g, '%20');
+  }
+  return encodeURI(trimmed);
+}
+
+    const CATALOG_PAGE_SIZE = 60;
+
+    function cacheM3uItems(items) {
+      if (!Array.isArray(items)) return;
+      for (const item of items) {
+        if (item && item.id) {
+          const existing = state.m3uItemCache[item.id];
+          if (existing && existing.episodesLoaded && !item.episodesLoaded) continue;
+          state.m3uItemCache[item.id] = item;
+        }
+      }
+    }
+
+    async function fetchM3uItemById(itemId) {
+      if (!itemId || !window.location.protocol.startsWith('http')) return null;
+      try {
+        const res = await fetch(`/api/m3u/item?id=${encodeURIComponent(itemId)}`);
+        if (!res.ok) return null;
+        const data = await res.json();
+        if (data && data.status === 'ok' && data.item) {
+          state.m3uItemCache[itemId] = data.item;
+          return data.item;
+        }
+      } catch (e) {}
+      return null;
+    }
+
 
     // Garantir que variaveis globais existam mesmo antes do catalogo.js ser gerado
     window.CATALOGO = window.CATALOGO || [];
@@ -10705,9 +10843,34 @@ function escapeHtml(str) {
       series: [],
       activeView: 'home',
       movieFilter: 'all',
+      seriesFilter: 'all',
       genreFilter: '',
       yearFilter: '',
       searchQuery: '',
+      _filteredMovies: [],
+      _moviesRenderedCount: 0,
+      _filteredSeries: [],
+      _seriesRenderedCount: 0,
+      _filteredSearch: [],
+      _searchRenderedCount: 0,
+      m3uPlaylists: [],
+      m3uItemCache: {},
+      m3uHome: null,
+      m3uMovieGroups: [],
+      m3uSeriesGroups: [],
+      m3uMoviesPage: 1,
+      m3uMoviesTotal: 0,
+      m3uMoviesHasMore: false,
+      m3uMoviesLoading: false,
+      m3uSeriesPage: 1,
+      m3uSeriesTotal: 0,
+      m3uSeriesHasMore: false,
+      m3uSeriesLoading: false,
+      m3uSeriesGroupFilter: '',
+      m3uSearchPage: 1,
+      m3uSearchTotal: 0,
+      m3uSearchHasMore: false,
+      m3uStats: { playlistCount: 0, movieCount: 0, seriesCount: 0, episodeCount: 0 },
       heroMedia: null,
       currentPlaying: null, // movie ou episode
       currentEpisodeSeries: null,
@@ -10870,8 +11033,12 @@ function escapeHtml(str) {
         const capReq = fetch('/api/capabilities').then(r => (r.ok ? r.json() : null)).catch(() => null);
         const userReq = fetch('/api/user_state').then(r => (r.ok ? r.json() : null)).catch(() => null);
         const catalogReq = fetch('/api/filmes').then(r => (r.ok ? r.json() : null)).catch(() => null);
+        const m3uReq = fetch('/api/m3u/playlists').then(r => (r.ok ? r.json() : null)).catch(() => null);
+        const m3uHomeReq = fetch('/api/m3u/home').then(r => (r.ok ? r.json() : null)).catch(() => null);
+        const m3uMovGroupsReq = fetch('/api/m3u/groups?type=movie').then(r => (r.ok ? r.json() : null)).catch(() => null);
+        const m3uSerGroupsReq = fetch('/api/m3u/groups?type=series').then(r => (r.ok ? r.json() : null)).catch(() => null);
 
-        Promise.allSettled([capReq, userReq, catalogReq]).then(([capRes, userRes, catRes]) => {
+        Promise.allSettled([capReq, userReq, catalogReq, m3uReq, m3uHomeReq, m3uMovGroupsReq, m3uSerGroupsReq]).then(([capRes, userRes, catRes, m3uRes, m3uHomeRes, m3uMovGrpRes, m3uSerGrpRes]) => {
           let needsHomeRefresh = false;
 
           const caps = capRes.status === 'fulfilled' ? capRes.value : null;
@@ -10935,20 +11102,53 @@ function escapeHtml(str) {
             state.catalogo = catData.catalog;
             state.movies = catData.movies || catData.catalog.filter(x => x.type === 'movie');
             state.series = catData.series || catData.catalog.filter(x => x.type === 'series');
+            if (catData.m3uStats) state.m3uStats = catData.m3uStats;
             if (nextCatalogSig !== initialCatalogSig) {
               needsHomeRefresh = true;
             }
           }
 
+          const m3uData = (typeof m3uRes !== 'undefined' && m3uRes.status === 'fulfilled') ? m3uRes.value : null;
+          if (m3uData && Array.isArray(m3uData.playlists)) {
+            state.m3uPlaylists = m3uData.playlists;
+          }
+
+          const m3uHomeData = (typeof m3uHomeRes !== 'undefined' && m3uHomeRes.status === 'fulfilled') ? m3uHomeRes.value : null;
+          if (m3uHomeData && m3uHomeData.status === 'ok') {
+            state.m3uHome = m3uHomeData;
+            if (m3uHomeData.totals) state.m3uStats = m3uHomeData.totals;
+            cacheM3uItems(m3uHomeData.lancamentos);
+            cacheM3uItems(m3uHomeData.movies4k);
+            cacheM3uItems(m3uHomeData.seriesFeatured);
+            if ((m3uHomeData.totals && (m3uHomeData.totals.movieCount > 0 || m3uHomeData.totals.seriesCount > 0))) {
+              needsHomeRefresh = true;
+            }
+          }
+
+          const m3uMovGrps = (typeof m3uMovGrpRes !== 'undefined' && m3uMovGrpRes.status === 'fulfilled') ? m3uMovGrpRes.value : null;
+          if (m3uMovGrps && Array.isArray(m3uMovGrps.groups)) {
+            state.m3uMovieGroups = m3uMovGrps.groups;
+          }
+          const m3uSerGrps = (typeof m3uSerGrpRes !== 'undefined' && m3uSerGrpRes.status === 'fulfilled') ? m3uSerGrpRes.value : null;
+          if (m3uSerGrps && Array.isArray(m3uSerGrps.groups)) {
+            state.m3uSeriesGroups = m3uSerGrps.groups;
+          }
+
           if (needsHomeRefresh) {
-            if (!state.heroMedia || state.all.length > 0 && !state.heroPlaylist?.length) {
+            if (!state.heroMedia || (state.all.length > 0 && !state.heroPlaylist?.length) || (!state.heroPlaylist?.length && state.m3uHome)) {
               setupHeroBanner();
             }
             renderHomeCarousels();
             populateGenreFilter();
+            populateSeriesGroupFilter();
             if (state.moviesGridRendered) renderMoviesGrid();
             if (state.seriesGridRendered) renderSeriesGrid();
+          } else {
+            populateGenreFilter();
+            populateSeriesGroupFilter();
           }
+
+          updateM3uSettingsSummary();
         });
       }
 
@@ -11115,11 +11315,15 @@ function escapeHtml(str) {
     let currentSearchQuery = '';
     let currentSearchChip = 'all';
 
+    let _mainSearchDebounceTimer = null;
     function handleMainSearch(query) {
       currentSearchQuery = (query || '').trim();
       const clearBtn = document.getElementById('mainSearchClear');
       if (clearBtn) clearBtn.style.display = currentSearchQuery.length > 0 ? 'flex' : 'none';
-      renderSearchResults();
+      if (_mainSearchDebounceTimer) clearTimeout(_mainSearchDebounceTimer);
+      _mainSearchDebounceTimer = setTimeout(() => {
+        renderSearchResults();
+      }, 120);
     }
 
     function clearMainSearch() {
@@ -11231,9 +11435,15 @@ function escapeHtml(str) {
 
     function findMediaById(id, type) {
       if (type === 'series') {
-        return (state.series || []).find(s => s.id === id);
+        return (state.series || []).find(s => s.id === id) || state.m3uItemCache[id];
       }
-      return (state.movies || []).find(m => m.id === id);
+      return (state.movies || []).find(m => m.id === id) || state.m3uItemCache[id];
+    }
+
+    let _searchReqSeq = 0;
+    function hasAnyM3uVod() {
+      const s = state.m3uStats || {};
+      return (s.movieCount || 0) > 0 || (s.seriesCount || 0) > 0 || (state.m3uPlaylists || []).length > 0;
     }
 
     function renderSearchResults() {
@@ -11280,7 +11490,62 @@ function escapeHtml(str) {
           const matchGenre = item.genres && item.genres.some(genre => genre.toLowerCase().includes(q));
           return matchTitle || matchDirector || matchCast || matchGenre;
         });
+      }
 
+      const isHttpOrigin = window.location.protocol.startsWith('http');
+      const m3uCompatibleChip = ['all', 'kids', 'movie', 'series', '4k'].includes(chip);
+      if (isHttpOrigin && hasAnyM3uVod() && m3uCompatibleChip) {
+        const reqSeq = ++_searchReqSeq;
+        const m3uType = chip === 'movie' ? 'movie' : (chip === 'series' ? 'series' : 'all');
+        const m3uRes = chip === '4k' ? '4K' : '';
+        const m3uKids = (chip === 'kids' || isKidsModeActive()) ? '1' : '0';
+        const url = `/api/m3u/browse?type=${m3uType}&page=1&limit=${CATALOG_PAGE_SIZE}&q=${encodeURIComponent(currentSearchQuery)}&res=${encodeURIComponent(m3uRes)}&kids=${m3uKids}`;
+        fetch(url)
+          .then(r => (r.ok ? r.json() : null))
+          .then(data => {
+            if (reqSeq !== _searchReqSeq || !data || data.status !== 'ok') return;
+            cacheM3uItems(data.items);
+            state.m3uSearchPage = 1;
+            state.m3uSearchTotal = data.total || 0;
+            state.m3uSearchHasMore = Boolean(data.hasMore);
+            state._m3uSearchParams = { m3uType, m3uRes, m3uKids, q: currentSearchQuery };
+            state._filteredSearch = filtered;
+            const localSlice = filtered.slice(0, CATALOG_PAGE_SIZE);
+            state._searchRenderedCount = localSlice.length;
+            state._m3uSearchRenderedCount = (data.items || []).length;
+            const combinedTotal = filtered.length + (data.total || 0);
+            const totalShown = localSlice.length + (data.items || []).length;
+
+            if (countLabel) {
+              countLabel.textContent = q.length > 0
+                ? `Resultados para "${currentSearchQuery}" (${combinedTotal.toLocaleString('pt-BR')} títulos)`
+                : (isKidsModeActive()
+                  ? `🧸 Títulos Infantis & Família (${combinedTotal.toLocaleString('pt-BR')} disponíveis)`
+                  : `🔥 Títulos no CineLocal (${combinedTotal.toLocaleString('pt-BR')} disponíveis)`);
+            }
+
+            if (combinedTotal === 0) {
+              const pagWrap = document.getElementById('searchPaginationWrap');
+              if (pagWrap) pagWrap.innerHTML = '';
+              container.innerHTML = `
+                <div class="search-empty-state">
+                  <div style="font-size: 3rem; margin-bottom: 12px;">🔍</div>
+                  <h3 style="font-size: 22px; font-weight: 800; color: #fff;">Nenhum título encontrado</h3>
+                  <p style="color: #94a3b8; font-size: 15px; margin-top: 6px;">Tente buscar por outro termo ou limpe os filtros selecionados.</p>
+                </div>
+              `;
+              return;
+            }
+
+            const combinedCards = [...localSlice, ...(data.items || [])];
+            container.innerHTML = combinedCards.map(item => createCardHtml(item, false)).join('');
+            renderPaginationControls('searchPaginationWrap', totalShown, combinedTotal, 'appendMoreSearchResults()', 'títulos');
+          })
+          .catch(() => {});
+        return;
+      }
+
+      if (q.length > 0) {
         if (countLabel) countLabel.textContent = `Resultados para "${currentSearchQuery}" (${filtered.length} títulos)`;
       } else {
         if (countLabel) countLabel.textContent = isKidsModeActive()
@@ -11289,6 +11554,11 @@ function escapeHtml(str) {
       }
 
       if (filtered.length === 0) {
+        state._filteredSearch = [];
+        state._searchRenderedCount = 0;
+        state.m3uSearchHasMore = false;
+        const pagWrap = document.getElementById('searchPaginationWrap');
+        if (pagWrap) pagWrap.innerHTML = '';
         container.innerHTML = `
           <div class="search-empty-state">
             <div style="font-size: 3rem; margin-bottom: 12px;">🔍</div>
@@ -11299,8 +11569,51 @@ function escapeHtml(str) {
         return;
       }
 
-      // RENDERIZAÇÃO PADRÃO OFICIAL CINELOCAL (PÔSTER HD 2:3, OVERLAY, BADGES E FOCO TV)
-      container.innerHTML = filtered.map(item => createCardHtml(item, false)).join('');
+      // RENDERIZAÇÃO PADRÃO OFICIAL CINELOCAL (COM PAGINAÇÃO PARA LISTAS GRANDES)
+      state.m3uSearchHasMore = false;
+      state.m3uSearchTotal = 0;
+      state._m3uSearchRenderedCount = 0;
+      state._filteredSearch = filtered;
+      const initialSlice = filtered.slice(0, CATALOG_PAGE_SIZE);
+      state._searchRenderedCount = initialSlice.length;
+      container.innerHTML = initialSlice.map(item => createCardHtml(item, false)).join('');
+      renderPaginationControls('searchPaginationWrap', state._searchRenderedCount, filtered.length, 'appendMoreSearchResults()', 'títulos');
+    }
+
+    async function appendMoreSearchResults() {
+      const container = document.getElementById('searchResultsGrid');
+      const items = state._filteredSearch || [];
+      if (!container) return;
+
+      if (state._searchRenderedCount < items.length) {
+        const nextSlice = items.slice(state._searchRenderedCount, state._searchRenderedCount + CATALOG_PAGE_SIZE);
+        state._searchRenderedCount += nextSlice.length;
+        container.insertAdjacentHTML('beforeend', nextSlice.map(item => createCardHtml(item, false)).join(''));
+        const totalShown = state._searchRenderedCount + (state._m3uSearchRenderedCount || 0);
+        const totalAll = items.length + (state.m3uSearchTotal || 0);
+        renderPaginationControls('searchPaginationWrap', totalShown, totalAll, 'appendMoreSearchResults()', 'títulos');
+        return;
+      }
+
+      if (state.m3uSearchHasMore && state._m3uSearchParams) {
+        const nextPage = (state.m3uSearchPage || 1) + 1;
+        const p = state._m3uSearchParams;
+        const url = `/api/m3u/browse?type=${p.m3uType}&page=${nextPage}&limit=${CATALOG_PAGE_SIZE}&q=${encodeURIComponent(p.q || '')}&res=${encodeURIComponent(p.m3uRes || '')}&kids=${p.m3uKids || '0'}`;
+        try {
+          const res = await fetch(url);
+          const data = await res.json();
+          if (data && data.status === 'ok') {
+            cacheM3uItems(data.items);
+            state.m3uSearchPage = nextPage;
+            state.m3uSearchHasMore = Boolean(data.hasMore);
+            state._m3uSearchRenderedCount = (state._m3uSearchRenderedCount || 0) + (data.items || []).length;
+            container.insertAdjacentHTML('beforeend', (data.items || []).map(item => createCardHtml(item, false)).join(''));
+            const totalShown = state._searchRenderedCount + state._m3uSearchRenderedCount;
+            const totalAll = items.length + (data.total || state.m3uSearchTotal || 0);
+            renderPaginationControls('searchPaginationWrap', totalShown, totalAll, 'appendMoreSearchResults()', 'títulos');
+          }
+        } catch (e) {}
+      }
     }
 
     /* ========================================================================= */
@@ -13260,7 +13573,7 @@ function escapeHtml(str) {
       // 1. Preenche Pôster & Backdrop com Sangria Total
       const backdrop = document.getElementById('detailBackdrop');
       const blurEl = document.getElementById('detailBackdropBlur');
-      const posterSrc = item.posterPath ? encodeURI(item.posterPath) : '';
+      const posterSrc = item.posterPath ? safeMediaUrl(item.posterPath) : '';
       if (backdrop) {
         backdrop.style.backgroundImage = `url('${posterSrc}')`;
         if (blurEl) blurEl.style.backgroundImage = `url('${posterSrc}')`;
@@ -13428,6 +13741,8 @@ function escapeHtml(str) {
       if (bottomSection) {
         if (isSeries && item.seasons && item.seasons.length > 0) {
           renderDetailSeriesEpisodes(item, 0);
+        } else if (isSeries && item.isM3u && !item.episodesLoaded) {
+          bottomSection.innerHTML = '<div style="padding: 36px; text-align: center; color: var(--text-muted); font-size: 15px;">⏳ Carregando temporadas e episódios...</div>';
         } else {
           renderDetailRelatedMovies(item);
         }
@@ -13487,9 +13802,13 @@ function escapeHtml(str) {
       }
     }
 
-    function playMediaFromDetail(forceRestart = false) {
+    async function playMediaFromDetail(forceRestart = false) {
       if (!currentDetailMedia) return;
       if (currentDetailMedia.type === 'series') {
+        if (currentDetailMedia.isM3u && !currentDetailMedia.episodesLoaded) {
+          const full = await fetchM3uItemById(currentDetailMedia.id);
+          if (full) currentDetailMedia = full;
+        }
         const ep = (currentDetailMedia.seasons && currentDetailMedia.seasons[0] && currentDetailMedia.seasons[0].episodes) 
           ? currentDetailMedia.seasons[0].episodes[0] : null;
         if (ep) {
@@ -13573,7 +13892,7 @@ function escapeHtml(str) {
 
       const currentSeason = series.seasons[seasonIdx] || series.seasons[0];
       const episodes = currentSeason ? currentSeason.episodes : [];
-      const seriesThumb = series.posterPath ? encodeURI(series.posterPath) : '';
+      const seriesThumb = series.posterPath ? safeMediaUrl(series.posterPath) : '';
 
       bottomSection.innerHTML = `
         <div class="detail-episodes-wrap">
@@ -13597,7 +13916,7 @@ function escapeHtml(str) {
               if (epProg && epProg.pct >= 2 && epProg.pct < 92 && !epProg.completed) {
                 epProgressHtml = `<div class="card-progress-bar"><div class="card-progress-fill" style="width: ${epProg.pct}%"></div></div>`;
               }
-              const thumbSrc = ep.posterPath ? encodeURI(ep.posterPath) : (series.backdropPath ? encodeURI(series.backdropPath) : seriesThumb);
+              const thumbSrc = ep.posterPath ? safeMediaUrl(ep.posterPath) : (series.backdropPath ? safeMediaUrl(series.backdropPath) : seriesThumb);
 
               return `
                 <div class="detail-episode-card dpad-focusable" tabindex="0" onclick="playDetailEpisode(${seasonIdx}, ${epIdx})">
@@ -13685,7 +14004,7 @@ function escapeHtml(str) {
       const content = hero.querySelector('.hero-content');
       const updateData = () => {
         state.heroMedia = chosen;
-        hero.style.backgroundImage = `url('${encodeURI(chosen.posterPath)}')`;
+        hero.style.backgroundImage = chosen.posterPath ? `url('${safeMediaUrl(chosen.posterPath)}')` : 'none';
 
         document.getElementById('heroTitle').innerText = chosen.title;
         document.getElementById('heroYear').innerText = chosen.year || '2024';
@@ -13735,12 +14054,21 @@ function escapeHtml(str) {
       const hero = document.getElementById('heroBanner');
       if (!hero) return;
 
-      const candidates = state.movies.filter(m => 
-        (m.resolution && m.resolution.includes('4K')) || 
-        (m.rating && m.rating >= 7.6) ||
-        ['Interestelar', 'Batman', 'Vingadores', 'Gladiador', 'A Origem', 'O Senhor dos Anéis', 'Duna', 'Deadpool', 'Velozes'].some(t => m.title.includes(t))
-      );
-      state.heroPlaylist = candidates.length > 0 ? candidates : state.movies.slice(0, 10);
+      const candidates = state.movies.filter(m =>
+        m.posterPath && (
+          (m.resolution && m.resolution.includes('4K')) ||
+          (m.rating && m.rating >= 7.6) ||
+          ['Interestelar', 'Batman', 'Vingadores', 'Gladiador', 'A Origem', 'O Senhor dos Anéis', 'Duna', 'Deadpool', 'Velozes'].some(t => m.title.includes(t))
+        )
+      ).slice(0, 15);
+      const withPoster = state.movies.filter(m => m.posterPath).slice(0, 10);
+      state.heroPlaylist = candidates.length > 0 ? candidates : (withPoster.length > 0 ? withPoster : state.movies.slice(0, 10));
+      if (state.heroPlaylist.length === 0 && state.m3uHome) {
+        const m3uPool = (state.m3uHome.movies4k && state.m3uHome.movies4k.length > 0)
+          ? state.m3uHome.movies4k
+          : (state.m3uHome.lancamentos || []);
+        state.heroPlaylist = m3uPool.slice(0, 12);
+      }
       if (state.heroPlaylist.length === 0 && state.series.length > 0) {
         state.heroPlaylist = state.series.slice(0, 5);
       }
@@ -13806,7 +14134,7 @@ function escapeHtml(str) {
 
     function vlcHeroMedia() {
       if (state.heroMedia) {
-        launchVlc(state.heroMedia.videoPath);
+        launchVlc(state.heroMedia.videoPath, state.heroMedia);
       }
     }
 
@@ -14058,8 +14386,13 @@ function escapeHtml(str) {
       const container = document.getElementById('homeCarouselsContainer');
       container.innerHTML = '';
 
+      const hasM3uHome = state.m3uHome && (
+        (state.m3uHome.lancamentos && state.m3uHome.lancamentos.length > 0) ||
+        (state.m3uHome.movies4k && state.m3uHome.movies4k.length > 0) ||
+        (state.m3uHome.seriesFeatured && state.m3uHome.seriesFeatured.length > 0)
+      );
       const totalItems = (state.all && state.all.length) || (state.movies.length + state.series.length);
-      if (totalItems === 0) {
+      if (totalItems === 0 && !hasM3uHome) {
         renderOnboarding(container);
         return;
       }
@@ -14081,9 +14414,10 @@ function escapeHtml(str) {
         .sort((a, b) => (b.timestamp || 0) - (a.timestamp || 0))
         .map(p => {
           const epNum = p.epNum != null ? p.epNum : p.episodeNumber;
-          if (p.type === 'episode' || p.seriesId || (p.id && p.id.startsWith('ser_'))) {
-            const s = state.series.find(x => x.id === p.seriesId || (p.id && p.id.startsWith(x.id)));
-            if (s && s.seasons) {
+          if (p.type === 'episode' || p.seriesId || (p.id && (p.id.startsWith('ser_') || p.id.startsWith('m3u_ep_')))) {
+            const s = state.series.find(x => x.id === p.seriesId || (p.id && p.id.startsWith(x.id)))
+              || (p.seriesId ? state.m3uItemCache[p.seriesId] : null);
+            if (s && s.seasons && s.seasons.length > 0) {
               const sIdx = p.seasonIdx != null ? p.seasonIdx : 0;
               const season = s.seasons[sIdx] || s.seasons[0];
               if (season && season.episodes) {
@@ -14103,9 +14437,31 @@ function escapeHtml(str) {
                 }
               }
             }
+            if (p.seriesId && p.seriesId.startsWith('m3u_') && p.title) {
+              return {
+                id: p.id,
+                title: p.seriesTitle ? `${p.seriesTitle}: E${String(epNum || 1).padStart(2,'0')}` : p.title,
+                posterPath: p.posterPath || '',
+                type: 'episode',
+                seriesId: p.seriesId,
+                seasonIdx: p.seasonIdx || 0,
+                epNum: epNum || 1,
+                savedTime: p.currentTime
+              };
+            }
           }
-          const m = state.movies.find(x => x.id === p.id) || state.series.find(x => x.id === p.id);
-          return m ? { ...m, savedTime: p.currentTime } : null;
+          const m = state.movies.find(x => x.id === p.id) || state.series.find(x => x.id === p.id) || state.m3uItemCache[p.id];
+          if (m) return { ...m, savedTime: p.currentTime };
+          if (p.id && p.id.startsWith('m3u_') && p.title) {
+            return {
+              id: p.id,
+              type: p.type === 'series' ? 'series' : 'movie',
+              title: p.title,
+              posterPath: p.posterPath || '',
+              savedTime: p.currentTime
+            };
+          }
+          return null;
         })
         .filter(Boolean);
 
@@ -14162,7 +14518,7 @@ function escapeHtml(str) {
       // 0.1 MINHA LISTA (FAVORITOS)
       if (state.favorites && state.favorites.length > 0) {
         const favItems = state.favorites
-          .map(favId => state.movies.find(m => m.id === favId) || state.series.find(s => s.id === favId))
+          .map(favId => state.movies.find(m => m.id === favId) || state.series.find(s => s.id === favId) || state.m3uItemCache[favId])
           .filter(Boolean);
         if (favItems.length > 0) {
           addCarousel(container, 'Minha Lista', favItems);
@@ -14177,7 +14533,7 @@ function escapeHtml(str) {
 
       // 2. SÉRIES (The Bear, Loki, etc.)
       if (state.series.length > 0) {
-        addCarousel(container, 'Séries e Temporadas', state.series);
+        addCarousel(container, 'Séries e Temporadas', state.series.slice(0, 24));
       }
 
       // 2.5 TV AO VIVO EM DESTAQUE NA HOME
@@ -14261,7 +14617,20 @@ function escapeHtml(str) {
           !m.franchise.toLowerCase().includes('hobbit')
         );
         if (sagas.length > 0) {
-          addCarousel(container, 'Outras Franquias e Sagas', sagas);
+          addCarousel(container, 'Outras Franquias e Sagas', sagas.slice(0, 24));
+        }
+
+        // 4.5 CARROSSÉIS DA LISTA M3U8 (SQLite)
+        if (state.m3uHome) {
+          if (state.m3uHome.lancamentos && state.m3uHome.lancamentos.length > 0) {
+            addCarousel(container, '🔥 Lançamentos • Lista M3U8', state.m3uHome.lancamentos);
+          }
+          if (state.m3uHome.movies4k && state.m3uHome.movies4k.length > 0) {
+            addCarousel(container, '🎬 Filmes 4K UHD • Lista M3U8', state.m3uHome.movies4k);
+          }
+          if (state.m3uHome.seriesFeatured && state.m3uHome.seriesFeatured.length > 0) {
+            addCarousel(container, '📺 Séries em Destaque • Lista M3U8', state.m3uHome.seriesFeatured);
+          }
         }
 
         // 5. TODOS OS FILMES
@@ -14307,7 +14676,7 @@ function escapeHtml(str) {
 
               return `
                 <div class="movie-card dpad-focusable" tabindex="0" onclick="${clickAction}" data-id="${item.id}" onmouseenter="setTvFocus(this, false, true)">
-                  <img class="card-poster" src="${encodeURI(item.posterPath || '')}" alt="${item.title}" loading="lazy" decoding="async">
+                  <img class="card-poster" src="${safeMediaUrl(item.posterPath || '')}" alt="${escapeHtml(item.title)}" loading="lazy" decoding="async">
                   <span class="card-badge badge-1080p">RESTAM ${remMin} MIN</span>
                   <button class="card-btn-fav-floating" onclick="event.stopPropagation(); clearProgressItem('${item.id}')" title="Remover de Continuar Assistindo" style="font-size: 16px; font-weight: bold; line-height: 1;">
                     &times;
@@ -14367,7 +14736,7 @@ function escapeHtml(str) {
 
               return `
                 <div class="movie-card dpad-focusable" tabindex="0" onclick="${clickAction}" data-id="${item.id}" onmouseenter="setTvFocus(this, false, true)">
-                  <img class="card-poster" src="${encodeURI(item.posterPath || '')}" alt="${item.title}" loading="lazy" decoding="async">
+                  <img class="card-poster" src="${safeMediaUrl(item.posterPath || '')}" alt="${escapeHtml(item.title)}" loading="lazy" decoding="async">
                   <span class="card-badge" style="background: rgba(16, 185, 129, 0.95); color: #fff; font-weight: 800; display: inline-flex; align-items: center; gap: 4px;">
                     ✓ ASSISTIDO
                   </span>
@@ -14540,7 +14909,7 @@ function escapeHtml(str) {
 
                 return `
                   <div class="movie-card dpad-focusable" tabindex="0" onclick="openCinemaReleaseModal(${idx})" data-cinema-idx="${idx}" onmouseenter="setTvFocus(this, false, true)">
-                    <img class="card-poster" src="${encodeURI(item.posterPath || '')}" alt="${item.title}" loading="lazy" decoding="async">
+                    <img class="card-poster" src="${safeMediaUrl(item.posterPath || '')}" alt="${escapeHtml(item.title)}" loading="lazy" decoding="async">
                     ${badgeHtml}
                     ${ratingBadge}
                     <div class="card-hover-overlay">
@@ -14816,7 +15185,8 @@ function escapeHtml(str) {
 
     function createCardHtml(item, showSeq = false) {
       const isSeries = item.type === 'series';
-      const posterSrc = item.posterPath ? encodeURI(item.posterPath) : '';
+      const posterSrc = item.posterPath ? safeMediaUrl(item.posterPath) : '';
+      const safeTitle = escapeHtml(item.title || 'Sem título');
       const qualityClass = isSeries ? 'badge-series' :
                            (item.resolution && item.resolution.includes('4K')) ? 'badge-4k' :
                            (item.resolution && item.resolution.includes('1080p')) ? 'badge-1080p' : 'badge-720p';
@@ -14843,7 +15213,7 @@ function escapeHtml(str) {
 
       return `
         <div class="movie-card dpad-focusable" tabindex="0" onclick="${clickAction}" data-id="${item.id}" onmouseenter="setTvFocus(this, false)">
-          <img class="card-poster" src="${posterSrc}" alt="${item.title}" loading="lazy" decoding="async" onerror="this.src='';">
+          <img class="card-poster" src="${posterSrc}" alt="${safeTitle}" loading="lazy" decoding="async" onerror="this.src='';">
           <span class="card-badge ${qualityClass}">${tagText}</span>
           ${seqBadge}
           ${watchedBadge}
@@ -14858,7 +15228,7 @@ function escapeHtml(str) {
           </div>
           ${progressHtml}
           <div class="card-hover-overlay">
-            <div class="card-title">${item.title}</div>
+            <div class="card-title">${safeTitle}</div>
             <div class="card-subinfo">${subInfo}${audioLabelPart}${ratingPart}</div>
             <div class="card-hover-hint">
               <svg width="12" height="12" viewBox="0 0 24 24" fill="currentColor">
@@ -14868,6 +15238,22 @@ function escapeHtml(str) {
             </div>
           </div>
         </div>
+      `;
+    }
+
+    function renderPaginationControls(wrapId, shown, total, onclickExpr, unitLabel) {
+      const wrap = document.getElementById(wrapId);
+      if (!wrap) return;
+      if (!total || shown >= total) {
+        wrap.innerHTML = '';
+        return;
+      }
+      const remaining = total - shown;
+      const nextBatch = Math.min(CATALOG_PAGE_SIZE, remaining);
+      wrap.innerHTML = `
+        <button class="btn-profile-action dpad-focusable" onclick="${onclickExpr}" style="padding: 12px 28px; font-size: 14px; font-weight: 700; background: rgba(255,255,255,0.08); border: 1.5px solid rgba(255,255,255,0.18); color: #fff; border-radius: 12px;">
+          Carregar mais +${nextBatch} (mostrando ${shown} de ${total} ${unitLabel})
+        </button>
       `;
     }
 
@@ -14881,13 +15267,42 @@ function escapeHtml(str) {
       });
       const sel = document.getElementById('genreSelectFilter');
       if (!sel) return;
-      sel.innerHTML = '<option value="">Gênero: Todos</option>';
+      const prevVal = state.genreFilter || sel.value || '';
+      sel.innerHTML = '<option value="">Gênero / Categoria: Todos</option>';
       Array.from(genreSet).sort().forEach(g => {
         const opt = document.createElement('option');
         opt.value = g;
         opt.innerText = g;
         sel.appendChild(opt);
       });
+      if (state.m3uMovieGroups && state.m3uMovieGroups.length > 0) {
+        const og = document.createElement('optgroup');
+        og.label = 'Categorias M3U8';
+        state.m3uMovieGroups.forEach(g => {
+          const opt = document.createElement('option');
+          opt.value = `m3u_group::${g.group}`;
+          opt.innerText = `${g.label} (${Number(g.count || 0).toLocaleString('pt-BR')})`;
+          og.appendChild(opt);
+        });
+        sel.appendChild(og);
+      }
+      if (prevVal) sel.value = prevVal;
+    }
+
+    function populateSeriesGroupFilter() {
+      const sel = document.getElementById('seriesGroupFilter');
+      if (!sel) return;
+      const prevVal = state.m3uSeriesGroupFilter || sel.value || '';
+      sel.innerHTML = '<option value="">Categoria: Todas</option>';
+      if (state.m3uSeriesGroups && state.m3uSeriesGroups.length > 0) {
+        state.m3uSeriesGroups.forEach(g => {
+          const opt = document.createElement('option');
+          opt.value = g.group;
+          opt.innerText = `${g.label} (${Number(g.count || 0).toLocaleString('pt-BR')})`;
+          sel.appendChild(opt);
+        });
+      }
+      if (prevVal) sel.value = prevVal;
     }
 
     function setMovieGenreFilter(val) {
@@ -14900,24 +15315,28 @@ function escapeHtml(str) {
       renderMoviesGrid();
     }
 
-    function renderMoviesGrid() {
-      state.moviesGridRendered = true;
-      const grid = document.getElementById('moviesGrid');
-      if (state.movies.length === 0) {
-        document.getElementById('moviesCountLabel').innerText = `0 títulos`;
-        grid.innerHTML = `
-          <div style="grid-column: 1 / -1; text-align: center; padding: 60px 20px; color: var(--text-muted);">
-            <div style="font-size: 3rem; margin-bottom: 16px;">📁</div>
-            <h3 style="color: var(--text-main); margin-bottom: 8px;">Nenhum filme na pasta media/filmes</h3>
-            <p style="max-width: 500px; margin: 0 auto 16px; line-height: 1.5;">Coloque seus filmes na pasta <code>media/filmes/Nome do Filme (Ano)/</code> e execute <strong>Atualizar Catalogo.bat</strong>.</p>
-          </div>
-        `;
-        return;
+    function setSeriesGroupFilter(val) {
+      state.m3uSeriesGroupFilter = val || '';
+      renderSeriesGrid();
+    }
+
+    let _moviesReqSeq = 0;
+    let _seriesReqSeq = 0;
+
+    function _filterLocalMovies() {
+      if (state.movieFilter === 'm3u' || (state.genreFilter && state.genreFilter.startsWith('m3u_group::'))) {
+        return [];
       }
-
       let filtered = [...state.movies];
-
-      // Busca Inteligente: Título, Franquia, Ano, Diretor, Elenco, Gêneros e Sinopse
+      if (state.movieFilter === 'favorites') {
+        const seenIds = new Set(filtered.map(m => m.id));
+        Object.values(state.m3uItemCache || {}).forEach(item => {
+          if (item && item.type === 'movie' && !seenIds.has(item.id) && isItemFavorite(item.id)) {
+            filtered.push(item);
+            seenIds.add(item.id);
+          }
+        });
+      }
       if (state.searchQuery) {
         const q = state.searchQuery.toLowerCase();
         filtered = filtered.filter(m => 
@@ -14927,10 +15346,10 @@ function escapeHtml(str) {
           (m.director && m.director.toLowerCase().includes(q)) ||
           (m.cast && m.cast.some(a => a.toLowerCase().includes(q))) ||
           (m.genres && m.genres.some(g => g.toLowerCase().includes(q))) ||
+          (m.m3uGroup && m.m3uGroup.toLowerCase().includes(q)) ||
           (m.overview && m.overview.toLowerCase().includes(q))
         );
       }
-
       if (state.movieFilter === 'kids' || isKidsModeActive()) {
         filtered = filtered.filter(m => isKidsSafeMedia(m));
       } else if (state.movieFilter === 'favorites') {
@@ -14947,12 +15366,12 @@ function escapeHtml(str) {
         filtered = filtered.filter(m => m.resolution && m.resolution.includes('1080p'));
       } else if (state.movieFilter === 'subtitled') {
         filtered = filtered.filter(m => m.subtitles && m.subtitles.length > 0);
+      } else if (state.movieFilter === 'local') {
+        filtered = filtered.filter(m => !m.isM3u);
       }
-
-      if (state.genreFilter) {
+      if (state.genreFilter && !state.genreFilter.startsWith('m3u_group::')) {
         filtered = filtered.filter(m => m.genres && m.genres.includes(state.genreFilter));
       }
-
       if (state.yearFilter) {
         if (state.yearFilter === '2020') {
           filtered = filtered.filter(m => (m.year || 0) >= 2020);
@@ -14961,57 +15380,300 @@ function escapeHtml(str) {
         } else if (state.yearFilter === '2000') {
           filtered = filtered.filter(m => (m.year || 0) >= 2000 && (m.year || 0) <= 2009);
         } else if (state.yearFilter === 'classic') {
-          filtered = filtered.filter(m => (m.year || 0) < 2000);
+          filtered = filtered.filter(m => (m.year || 0) > 0 && (m.year || 0) < 2000);
         }
       }
+      return filtered;
+    }
 
-      document.getElementById('moviesCountLabel').innerText = `${filtered.length} de ${state.movies.length} títulos`;
-      grid.innerHTML = filtered.map(m => createCardHtml(m, false)).join('');
+    function renderMoviesGrid() {
+      state.moviesGridRendered = true;
+      const grid = document.getElementById('moviesGrid');
+      const pagWrap = document.getElementById('moviesPaginationWrap');
+      const hasM3uMovies = (state.m3uStats && (state.m3uStats.movieCount || 0) > 0) || (state.m3uPlaylists || []).some(p => (p.movieCount || 0) > 0);
+
+      if (state.movies.length === 0 && !hasM3uMovies) {
+        state._filteredMovies = [];
+        state._moviesRenderedCount = 0;
+        state.m3uMoviesHasMore = false;
+        if (pagWrap) pagWrap.innerHTML = '';
+        document.getElementById('moviesCountLabel').innerText = `0 títulos`;
+        grid.innerHTML = `
+          <div style="grid-column: 1 / -1; text-align: center; padding: 60px 20px; color: var(--text-muted);">
+            <div style="font-size: 3rem; margin-bottom: 16px;">📁</div>
+            <h3 style="color: var(--text-main); margin-bottom: 8px;">Nenhum filme encontrado</h3>
+            <p style="max-width: 520px; margin: 0 auto 18px; line-height: 1.5;">Coloque seus filmes em <code>media/filmes/</code> ou importe sua lista <strong>.m3u8</strong> de filmes e séries.</p>
+            <button class="btn-profile-action dpad-focusable" onclick="openM3uVodModal()" style="background: #10b981; border-color: #10b981; color: #fff; padding: 10px 22px; font-size: 14px;">📥 Importar Lista M3U / M3U8</button>
+          </div>
+        `;
+        return;
+      }
+
+      const localFiltered = _filterLocalMovies();
+      const isHttpOrigin = window.location.protocol.startsWith('http');
+      const isM3uGroup = Boolean(state.genreFilter && state.genreFilter.startsWith('m3u_group::'));
+      const canQueryM3u = isHttpOrigin && hasM3uMovies && state.movieFilter !== 'local'
+        && !['favorites', 'unwatched', 'franchise', 'standalone', 'subtitled'].includes(state.movieFilter)
+        && !(state.genreFilter && !isM3uGroup)
+        && !state.yearFilter;
+
+      if (canQueryM3u) {
+        const reqSeq = ++_moviesReqSeq;
+        const m3uGroup = isM3uGroup ? state.genreFilter.slice('m3u_group::'.length) : '';
+        const m3uRes = state.movieFilter === '4k' ? '4K' : (state.movieFilter === '1080p' ? '1080p' : '');
+        const m3uKids = (state.movieFilter === 'kids' || isKidsModeActive()) ? '1' : '0';
+        const url = `/api/m3u/browse?type=movie&page=1&limit=${CATALOG_PAGE_SIZE}&q=${encodeURIComponent(state.searchQuery || '')}&group=${encodeURIComponent(m3uGroup)}&res=${encodeURIComponent(m3uRes)}&kids=${m3uKids}`;
+        state.m3uMoviesLoading = true;
+        fetch(url)
+          .then(r => (r.ok ? r.json() : null))
+          .then(data => {
+            if (reqSeq !== _moviesReqSeq) return;
+            state.m3uMoviesLoading = false;
+            if (!data || data.status !== 'ok') return;
+            cacheM3uItems(data.items);
+            state.m3uMoviesPage = 1;
+            state.m3uMoviesTotal = data.total || 0;
+            state.m3uMoviesHasMore = Boolean(data.hasMore);
+            state._m3uMoviesParams = { m3uGroup, m3uRes, m3uKids, q: state.searchQuery || '' };
+            state._filteredMovies = localFiltered;
+            const localSlice = localFiltered.slice(0, CATALOG_PAGE_SIZE);
+            state._moviesRenderedCount = localSlice.length;
+            state._m3uMoviesRenderedCount = (data.items || []).length;
+
+            const combinedTotal = localFiltered.length + (data.total || 0);
+            const totalAllCatalog = state.movies.length + ((state.m3uStats && state.m3uStats.movieCount) || data.total || 0);
+            const totalShown = localSlice.length + (data.items || []).length;
+            document.getElementById('moviesCountLabel').innerText = `${combinedTotal.toLocaleString('pt-BR')} de ${totalAllCatalog.toLocaleString('pt-BR')} títulos`;
+            const cards = [...localSlice, ...(data.items || [])];
+            grid.innerHTML = cards.length > 0
+              ? cards.map(m => createCardHtml(m, false)).join('')
+              : `<div style="grid-column: 1 / -1; text-align: center; padding: 48px 20px; color: var(--text-muted);">Nenhum filme encontrado para este filtro.</div>`;
+            renderPaginationControls('moviesPaginationWrap', totalShown, combinedTotal, 'appendMoreMovies()', 'filmes');
+          })
+          .catch(() => { state.m3uMoviesLoading = false; });
+        return;
+      }
+
+      state.m3uMoviesHasMore = false;
+      state.m3uMoviesTotal = 0;
+      state._m3uMoviesRenderedCount = 0;
+      state._filteredMovies = localFiltered;
+      const initialSlice = localFiltered.slice(0, CATALOG_PAGE_SIZE);
+      state._moviesRenderedCount = initialSlice.length;
+
+      document.getElementById('moviesCountLabel').innerText = `${localFiltered.length.toLocaleString('pt-BR')} de ${state.movies.length.toLocaleString('pt-BR')} títulos`;
+      grid.innerHTML = initialSlice.length > 0
+        ? initialSlice.map(m => createCardHtml(m, false)).join('')
+        : `<div style="grid-column: 1 / -1; text-align: center; padding: 48px 20px; color: var(--text-muted);">Nenhum filme encontrado para este filtro.</div>`;
+      renderPaginationControls('moviesPaginationWrap', state._moviesRenderedCount, localFiltered.length, 'appendMoreMovies()', 'filmes');
+    }
+
+    async function appendMoreMovies() {
+      const grid = document.getElementById('moviesGrid');
+      const items = state._filteredMovies || [];
+      if (!grid) return;
+
+      if (state._moviesRenderedCount < items.length) {
+        const nextSlice = items.slice(state._moviesRenderedCount, state._moviesRenderedCount + CATALOG_PAGE_SIZE);
+        state._moviesRenderedCount += nextSlice.length;
+        grid.insertAdjacentHTML('beforeend', nextSlice.map(m => createCardHtml(m, false)).join(''));
+        const totalShown = state._moviesRenderedCount + (state._m3uMoviesRenderedCount || 0);
+        const totalAll = items.length + (state.m3uMoviesTotal || 0);
+        renderPaginationControls('moviesPaginationWrap', totalShown, totalAll, 'appendMoreMovies()', 'filmes');
+        return;
+      }
+
+      if (state.m3uMoviesHasMore && state._m3uMoviesParams && !state.m3uMoviesLoading) {
+        state.m3uMoviesLoading = true;
+        const nextPage = (state.m3uMoviesPage || 1) + 1;
+        const p = state._m3uMoviesParams;
+        const url = `/api/m3u/browse?type=movie&page=${nextPage}&limit=${CATALOG_PAGE_SIZE}&q=${encodeURIComponent(p.q || '')}&group=${encodeURIComponent(p.m3uGroup || '')}&res=${encodeURIComponent(p.m3uRes || '')}&kids=${p.m3uKids || '0'}`;
+        try {
+          const res = await fetch(url);
+          const data = await res.json();
+          if (data && data.status === 'ok') {
+            cacheM3uItems(data.items);
+            state.m3uMoviesPage = nextPage;
+            state.m3uMoviesHasMore = Boolean(data.hasMore);
+            state._m3uMoviesRenderedCount = (state._m3uMoviesRenderedCount || 0) + (data.items || []).length;
+            grid.insertAdjacentHTML('beforeend', (data.items || []).map(m => createCardHtml(m, false)).join(''));
+            const totalShown = state._moviesRenderedCount + state._m3uMoviesRenderedCount;
+            const totalAll = items.length + (data.total || state.m3uMoviesTotal || 0);
+            renderPaginationControls('moviesPaginationWrap', totalShown, totalAll, 'appendMoreMovies()', 'filmes');
+          }
+        } catch (e) {} finally {
+          state.m3uMoviesLoading = false;
+        }
+      }
     }
 
     function setMovieFilter(filter) {
       state.movieFilter = filter;
-      document.querySelectorAll('#moviesView .chip').forEach(c => {
+      document.querySelectorAll('#moviesView .chip[data-filter]').forEach(c => {
         c.classList.toggle('active', c.dataset.filter === filter);
       });
       renderMoviesGrid();
+    }
+
+    function setSeriesFilter(filter) {
+      state.seriesFilter = filter;
+      document.querySelectorAll('#seriesView .chip[data-series-filter]').forEach(c => {
+        c.classList.toggle('active', c.dataset.seriesFilter === filter);
+      });
+      renderSeriesGrid();
     }
 
     /* RENDERIZAÇÃO DA GRADE DE SÉRIES */
     function renderSeriesGrid() {
       state.seriesGridRendered = true;
       const grid = document.getElementById('seriesGrid');
-      if (state.series.length === 0) {
+      const pagWrap = document.getElementById('seriesPaginationWrap');
+      const hasM3uSeries = (state.m3uStats && (state.m3uStats.seriesCount || 0) > 0) || (state.m3uPlaylists || []).some(p => (p.seriesCount || 0) > 0);
+
+      if (state.series.length === 0 && !hasM3uSeries) {
+        state._filteredSeries = [];
+        state._seriesRenderedCount = 0;
+        state.m3uSeriesHasMore = false;
+        if (pagWrap) pagWrap.innerHTML = '';
         document.getElementById('seriesCountLabel').innerText = `0 séries`;
         grid.innerHTML = `
           <div style="grid-column: 1 / -1; text-align: center; padding: 60px 20px; color: var(--text-muted);">
             <div style="font-size: 3rem; margin-bottom: 16px;">📺</div>
-            <h3 style="color: var(--text-main); margin-bottom: 8px;">Nenhuma série na pasta media/series</h3>
-            <p style="max-width: 500px; margin: 0 auto 16px; line-height: 1.5;">Coloque suas séries organizadas por temporadas (ex: <code>media/series/Nome/Season 01/</code>) e execute <strong>Atualizar Catalogo.bat</strong>.</p>
+            <h3 style="color: var(--text-main); margin-bottom: 8px;">Nenhuma série encontrada</h3>
+            <p style="max-width: 520px; margin: 0 auto 18px; line-height: 1.5;">Coloque suas séries em <code>media/series/</code> ou importe sua lista <strong>.m3u8</strong> com episódios.</p>
+            <button class="btn-profile-action dpad-focusable" onclick="openM3uVodModal()" style="background: #10b981; border-color: #10b981; color: #fff; padding: 10px 22px; font-size: 14px;">📥 Importar Lista M3U / M3U8</button>
           </div>
         `;
         return;
       }
-      let filtered = [...state.series];
+
+      let localFiltered = (state.seriesFilter === 'm3u' || state.m3uSeriesGroupFilter) ? [] : [...state.series];
+      if (state.seriesFilter === 'local') {
+        localFiltered = localFiltered.filter(s => !s.isM3u);
+      }
+      if (isKidsModeActive()) {
+        localFiltered = localFiltered.filter(s => isKidsSafeMedia(s));
+      }
       if (state.searchQuery) {
         const q = state.searchQuery.toLowerCase();
-        filtered = filtered.filter(s => 
+        localFiltered = localFiltered.filter(s => 
           (s.title && s.title.toLowerCase().includes(q)) || 
           (s.creator && s.creator.toLowerCase().includes(q)) || 
           (s.cast && s.cast.some(a => a.toLowerCase().includes(q))) || 
           (s.genres && s.genres.some(g => g.toLowerCase().includes(q))) || 
+          (s.m3uGroup && s.m3uGroup.toLowerCase().includes(q)) ||
           (s.overview && s.overview.toLowerCase().includes(q))
         );
       }
-      grid.innerHTML = filtered.map(s => createCardHtml(s, false)).join('');
-      document.getElementById('seriesCountLabel').innerText = `${filtered.length} de ${state.series.length} séries disponíveis`;
+
+      const isHttpOrigin = window.location.protocol.startsWith('http');
+      if (isHttpOrigin && hasM3uSeries && state.seriesFilter !== 'local') {
+        const reqSeq = ++_seriesReqSeq;
+        const m3uGroup = state.m3uSeriesGroupFilter || '';
+        const m3uKids = isKidsModeActive() ? '1' : '0';
+        const url = `/api/m3u/browse?type=series&page=1&limit=${CATALOG_PAGE_SIZE}&q=${encodeURIComponent(state.searchQuery || '')}&group=${encodeURIComponent(m3uGroup)}&kids=${m3uKids}`;
+        state.m3uSeriesLoading = true;
+        fetch(url)
+          .then(r => (r.ok ? r.json() : null))
+          .then(data => {
+            if (reqSeq !== _seriesReqSeq) return;
+            state.m3uSeriesLoading = false;
+            if (!data || data.status !== 'ok') return;
+            cacheM3uItems(data.items);
+            state.m3uSeriesPage = 1;
+            state.m3uSeriesTotal = data.total || 0;
+            state.m3uSeriesHasMore = Boolean(data.hasMore);
+            state._m3uSeriesParams = { m3uGroup, m3uKids, q: state.searchQuery || '' };
+            state._filteredSeries = localFiltered;
+            const localSlice = localFiltered.slice(0, CATALOG_PAGE_SIZE);
+            state._seriesRenderedCount = localSlice.length;
+            state._m3uSeriesRenderedCount = (data.items || []).length;
+
+            const combinedTotal = localFiltered.length + (data.total || 0);
+            const totalAllSeries = state.series.length + ((state.m3uStats && state.m3uStats.seriesCount) || data.total || 0);
+            const totalShown = localSlice.length + (data.items || []).length;
+            const cards = [...localSlice, ...(data.items || [])];
+            grid.innerHTML = cards.length > 0
+              ? cards.map(s => createCardHtml(s, false)).join('')
+              : `<div style="grid-column: 1 / -1; text-align: center; padding: 48px 20px; color: var(--text-muted);">Nenhuma série encontrada para este filtro.</div>`;
+            document.getElementById('seriesCountLabel').innerText = `${combinedTotal.toLocaleString('pt-BR')} de ${totalAllSeries.toLocaleString('pt-BR')} séries disponíveis`;
+            renderPaginationControls('seriesPaginationWrap', totalShown, combinedTotal, 'appendMoreSeries()', 'séries');
+          })
+          .catch(() => { state.m3uSeriesLoading = false; });
+        return;
+      }
+
+      state.m3uSeriesHasMore = false;
+      state.m3uSeriesTotal = 0;
+      state._m3uSeriesRenderedCount = 0;
+      state._filteredSeries = localFiltered;
+      const initialSlice = localFiltered.slice(0, CATALOG_PAGE_SIZE);
+      state._seriesRenderedCount = initialSlice.length;
+      grid.innerHTML = initialSlice.length > 0
+        ? initialSlice.map(s => createCardHtml(s, false)).join('')
+        : `<div style="grid-column: 1 / -1; text-align: center; padding: 48px 20px; color: var(--text-muted);">Nenhuma série encontrada para este filtro.</div>`;
+      document.getElementById('seriesCountLabel').innerText = `${localFiltered.length.toLocaleString('pt-BR')} de ${state.series.length.toLocaleString('pt-BR')} séries disponíveis`;
+      renderPaginationControls('seriesPaginationWrap', state._seriesRenderedCount, localFiltered.length, 'appendMoreSeries()', 'séries');
+    }
+
+    async function appendMoreSeries() {
+      const grid = document.getElementById('seriesGrid');
+      const items = state._filteredSeries || [];
+      if (!grid) return;
+
+      if (state._seriesRenderedCount < items.length) {
+        const nextSlice = items.slice(state._seriesRenderedCount, state._seriesRenderedCount + CATALOG_PAGE_SIZE);
+        state._seriesRenderedCount += nextSlice.length;
+        grid.insertAdjacentHTML('beforeend', nextSlice.map(s => createCardHtml(s, false)).join(''));
+        const totalShown = state._seriesRenderedCount + (state._m3uSeriesRenderedCount || 0);
+        const totalAll = items.length + (state.m3uSeriesTotal || 0);
+        renderPaginationControls('seriesPaginationWrap', totalShown, totalAll, 'appendMoreSeries()', 'séries');
+        return;
+      }
+
+      if (state.m3uSeriesHasMore && state._m3uSeriesParams && !state.m3uSeriesLoading) {
+        state.m3uSeriesLoading = true;
+        const nextPage = (state.m3uSeriesPage || 1) + 1;
+        const p = state._m3uSeriesParams;
+        const url = `/api/m3u/browse?type=series&page=${nextPage}&limit=${CATALOG_PAGE_SIZE}&q=${encodeURIComponent(p.q || '')}&group=${encodeURIComponent(p.m3uGroup || '')}&kids=${p.m3uKids || '0'}`;
+        try {
+          const res = await fetch(url);
+          const data = await res.json();
+          if (data && data.status === 'ok') {
+            cacheM3uItems(data.items);
+            state.m3uSeriesPage = nextPage;
+            state.m3uSeriesHasMore = Boolean(data.hasMore);
+            state._m3uSeriesRenderedCount = (state._m3uSeriesRenderedCount || 0) + (data.items || []).length;
+            grid.insertAdjacentHTML('beforeend', (data.items || []).map(s => createCardHtml(s, false)).join(''));
+            const totalShown = state._seriesRenderedCount + state._m3uSeriesRenderedCount;
+            const totalAll = items.length + (data.total || state.m3uSeriesTotal || 0);
+            renderPaginationControls('seriesPaginationWrap', totalShown, totalAll, 'appendMoreSeries()', 'séries');
+          }
+        } catch (e) {} finally {
+          state.m3uSeriesLoading = false;
+        }
+      }
     }
 
     /* MODAL DE SÉRIES */
-    function openSeriesModal(seriesId) {
-      const series = state.series.find(s => s.id === seriesId);
+    async function openSeriesModal(seriesId) {
+      let series = state.series.find(s => s.id === seriesId) || state.m3uItemCache[seriesId];
+      if (!series && seriesId && seriesId.startsWith('m3u_')) {
+        series = await fetchM3uItemById(seriesId);
+      }
       if (!series) return;
       openMediaDetailPage(series);
+      if (series.isM3u && !series.episodesLoaded) {
+        const fullSeries = await fetchM3uItemById(seriesId);
+        if (fullSeries && currentDetailMedia && currentDetailMedia.id === seriesId) {
+          currentDetailMedia = fullSeries;
+          const durEl = document.getElementById('detailDuration');
+          if (durEl) durEl.innerText = `${fullSeries.totalEpisodes || 0} Episódios`;
+          const yearEl = document.getElementById('detailYear');
+          if (yearEl && !fullSeries.year) yearEl.innerText = `${fullSeries.totalSeasons || 1} Temporadas`;
+          renderDetailSeriesEpisodes(fullSeries, 0);
+        }
+      }
       return;
 
       document.getElementById('seriesModalTitle').innerText = series.title;
@@ -15114,8 +15776,11 @@ function escapeHtml(str) {
     /* MODAL DE FILMES */
     let currentModalMovie = null;
 
-    function openMovieModal(movieId) {
-      const movie = state.movies.find(m => m.id === movieId);
+    async function openMovieModal(movieId) {
+      let movie = state.movies.find(m => m.id === movieId) || state.m3uItemCache[movieId];
+      if (!movie && movieId && movieId.startsWith('m3u_')) {
+        movie = await fetchM3uItemById(movieId);
+      }
       if (!movie) return;
       openMediaDetailPage(movie);
       return;
@@ -15587,14 +16252,20 @@ function escapeHtml(str) {
     let nextEpCountdownTimer = null;
     const SPEED_OPTIONS = [0.75, 1.0, 1.25, 1.5, 2.0];
 
-    function openPlayerById(movieId, startTime = 0) {
-      const movie = state.movies.find(m => m.id === movieId);
+    async function openPlayerById(movieId, startTime = 0) {
+      let movie = state.movies.find(m => m.id === movieId) || state.m3uItemCache[movieId];
+      if (!movie && movieId && movieId.startsWith('m3u_')) {
+        movie = await fetchM3uItemById(movieId);
+      }
       if (movie) openPlayer(movie, false, startTime);
     }
 
-    function playEpisode(seriesId, seasonIdx, epNum, startTime = 0) {
-      const series = state.series.find(s => s.id === seriesId);
-      if (!series) return;
+    async function playEpisode(seriesId, seasonIdx, epNum, startTime = 0) {
+      let series = state.series.find(s => s.id === seriesId) || state.m3uItemCache[seriesId];
+      if ((!series || (series.isM3u && !series.episodesLoaded)) && seriesId && seriesId.startsWith('m3u_')) {
+        series = await fetchM3uItemById(seriesId);
+      }
+      if (!series || !series.seasons) return;
       const season = series.seasons[seasonIdx];
       if (!season) return;
       const ep = season.episodes.find(e => e.episodeNumber === epNum);
@@ -15876,7 +16547,16 @@ function escapeHtml(str) {
       const nextToast = document.getElementById('nextEpisodeToast');
       if (nextToast) nextToast.style.display = 'none';
 
+      const playerModal = document.getElementById('playerModal');
+      if (playerModal) playerModal.classList.remove('is-livetv');
+
+      if (window.currentHlsInstance) {
+        try { window.currentHlsInstance.destroy(); } catch (e) {}
+        window.currentHlsInstance = null;
+      }
+
       const video = document.getElementById('mainVideo');
+      if (video) video.onerror = null;
 
       document.getElementById('playerTitle').innerText = isEpisode 
         ? `${state.currentEpisodeSeries.series.title} • ${media.title}` 
@@ -15893,14 +16573,6 @@ function escapeHtml(str) {
       const playerVlc = document.getElementById('playerBtnVlc');
       if (playerVlc) playerVlc.style.display = state.vlcAvailable ? 'inline-flex' : 'none';
 
-      video.src = encodeURI(media.videoPath);
-      setPlayerVolume(playerVolume, false);
-
-      // Velocidade
-      video.playbackRate = state.playbackSpeed || 1.0;
-      const speedLabel = document.getElementById('speedLabel');
-      if (speedLabel) speedLabel.innerText = `${state.playbackSpeed || 1.0}x`;
-
       // Posicionamento de retomada
       let targetTime = startTime;
       if (targetTime === 0) {
@@ -15911,15 +16583,83 @@ function escapeHtml(str) {
         }
       }
 
+      const rawPath = media.videoPath || '';
+      const isRemoteUrl = /^https?:\/\//i.test(rawPath);
+      const isHttpOrigin = window.location.protocol.startsWith('http');
+      const isHlsVod = isRemoteUrl && (/\.m3u8(\?|$)/i.test(rawPath) || media.format === 'HLS');
+      const playUrl = (isRemoteUrl && isHttpOrigin)
+        ? getLiveStreamUrl(rawPath, media.referer, media.userAgent)
+        : safeMediaUrl(rawPath);
+
+      setPlayerVolume(playerVolume, false);
+
+      // Velocidade
+      video.playbackRate = state.playbackSpeed || 1.0;
+      const speedLabel = document.getElementById('speedLabel');
+      if (speedLabel) speedLabel.innerText = `${state.playbackSpeed || 1.0}x`;
+
       video.onloadedmetadata = () => {
         if (!state.isTranscoding && video.duration && isFinite(video.duration) && video.duration > 30) {
           state.mediaTotalDuration = video.duration;
         }
-        if (!state.isTranscoding && targetTime > 0 && video.duration && targetTime < video.duration) {
+        if (!state.isTranscoding && targetTime > 0 && video.duration && isFinite(video.duration) && targetTime < video.duration) {
           video.currentTime = targetTime;
         }
         video.play().catch(() => {});
       };
+
+      if (isHlsVod && window.Hls && Hls.isSupported()) {
+        const isTizenTv = /Tizen|SmartTV|webOS|NetCast/i.test(navigator.userAgent);
+        const hls = new Hls({
+          enableWorker: !isTizenTv,
+          startPosition: targetTime > 0 ? targetTime : -1,
+          maxBufferLength: 30,
+          maxMaxBufferLength: 60,
+          manifestLoadingTimeOut: 20000,
+          manifestLoadingMaxRetry: 4,
+          fragLoadingTimeOut: 25000,
+          fragLoadingMaxRetry: 5,
+        });
+        hls.loadSource(playUrl);
+        hls.attachMedia(video);
+        let recoveredMediaErr = false;
+        hls.on(Hls.Events.MANIFEST_PARSED, function() {
+          video.playbackRate = state.playbackSpeed || 1.0;
+          video.play().catch(() => {});
+        });
+        hls.on(Hls.Events.ERROR, function(event, data) {
+          if (data.type === Hls.ErrorTypes.MEDIA_ERROR && !recoveredMediaErr) {
+            recoveredMediaErr = true;
+            hls.recoverMediaError();
+            return;
+          }
+          if (data.fatal) {
+            console.warn('[M3U8 VOD] Erro fatal HLS:', data);
+            showToast(state.vlcAvailable
+              ? '⚠️ Stream indisponível no navegador. Tente o botão "Abrir no VLC".'
+              : '⚠️ Não foi possível reproduzir este stream.');
+          }
+        });
+        window.currentHlsInstance = hls;
+      } else {
+        video.src = playUrl;
+        if (isRemoteUrl) {
+          video.onerror = () => {
+            if (!media._triedFfmpegFallback && state.ffmpegAvailable && !state.isTranscoding && isHttpOrigin) {
+              media._triedFfmpegFallback = true;
+              state.isTranscoding = true;
+              state.transcodeOffset = targetTime || 0;
+              showToast('🔄 Convertendo stream via FFmpeg para compatibilidade web...');
+              video.src = `/api/stream?url=${encodeURIComponent(rawPath)}&ss=${encodeURIComponent(targetTime || 0)}&title=${encodeURIComponent(media.title || 'M3U8')}`;
+              video.play().catch(() => {});
+            } else {
+              showToast(state.vlcAvailable
+                ? '⚠️ Formato não suportado direto no navegador. Use "Abrir no VLC".'
+                : '⚠️ Erro ao reproduzir stream remoto.');
+            }
+          };
+        }
+      }
 
       // Carrega offset de sincronia específico desta mídia
       state.subSyncOffset = parseFloat(localStorage.getItem('cinelocal_sub_sync_' + media.id)) || 0.0;
@@ -15940,8 +16680,8 @@ function escapeHtml(str) {
         disableSubtitles(false);
       }
 
-      // Se for MKV, extrai legendas oficiais embutidas em segundo plano via servidor
-      if (media.videoPath && media.videoPath.toLowerCase().endsWith('.mkv') && window.location.protocol.startsWith('http')) {
+      // Se for MKV local, extrai legendas oficiais embutidas em segundo plano via servidor
+      if (!isRemoteUrl && media.videoPath && media.videoPath.toLowerCase().endsWith('.mkv') && isHttpOrigin) {
         fetch(`/api/extract_subtitles?path=${encodeURIComponent(media.videoPath)}`)
           .then(r => r.ok ? r.json() : Promise.reject())
           .then(data => {
@@ -15972,32 +16712,36 @@ function escapeHtml(str) {
       // Faixas de Áudio
       const audioList = document.getElementById('audioTracksList');
       if (audioList) {
-        audioList.innerHTML = '<div style="font-size: 12px; color: var(--text-muted); padding: 4px 8px;">Detectando áudios...</div>';
-        if (window.location.protocol.startsWith('http')) {
-          fetch(`/api/audio_info?path=${encodeURIComponent(media.videoPath)}`)
-            .then(r => r.ok ? r.json() : Promise.reject())
-            .then(data => {
-              if (data.duration && data.duration > 30) {
-                state.mediaTotalDuration = data.duration;
-              }
-              if (data.streams && data.streams.length > 0) {
-                audioList.innerHTML = '';
-                data.streams.forEach(st => {
-                  const btn = document.createElement('button');
-                  btn.className = 'dropdown-item' + (st.index === 1 ? ' active' : '');
-                  btn.innerText = st.label;
-                  btn.onclick = () => selectAudioTrack(media, st.index);
-                  audioList.appendChild(btn);
-                });
-              } else {
-                audioList.innerHTML = '<div style="font-size: 12px; color: var(--text-muted); padding: 4px 8px;">Áudio Padrão (Nativo)</div>';
-              }
-            })
-            .catch(() => {
-              audioList.innerHTML = '<div style="font-size: 12px; color: var(--text-muted); padding: 4px 8px;">Áudio Padrão (Nativo)</div>';
-            });
+        if (isRemoteUrl) {
+          audioList.innerHTML = '<div style="font-size: 12px; color: var(--text-muted); padding: 4px 8px;">Áudio do Stream (Use VLC ou FFmpeg se ficar mudo)</div>';
         } else {
-          audioList.innerHTML = '<div style="font-size: 12px; color: var(--text-muted); padding: 4px 8px;">Áudio Padrão (Nativo)</div>';
+          audioList.innerHTML = '<div style="font-size: 12px; color: var(--text-muted); padding: 4px 8px;">Detectando áudios...</div>';
+          if (isHttpOrigin) {
+            fetch(`/api/audio_info?path=${encodeURIComponent(media.videoPath)}`)
+              .then(r => r.ok ? r.json() : Promise.reject())
+              .then(data => {
+                if (data.duration && data.duration > 30) {
+                  state.mediaTotalDuration = data.duration;
+                }
+                if (data.streams && data.streams.length > 0) {
+                  audioList.innerHTML = '';
+                  data.streams.forEach(st => {
+                    const btn = document.createElement('button');
+                    btn.className = 'dropdown-item' + (st.index === 1 ? ' active' : '');
+                    btn.innerText = st.label;
+                    btn.onclick = () => selectAudioTrack(media, st.index);
+                    audioList.appendChild(btn);
+                  });
+                } else {
+                  audioList.innerHTML = '<div style="font-size: 12px; color: var(--text-muted); padding: 4px 8px;">Áudio Padrão (Nativo)</div>';
+                }
+              })
+              .catch(() => {
+                audioList.innerHTML = '<div style="font-size: 12px; color: var(--text-muted); padding: 4px 8px;">Áudio Padrão (Nativo)</div>';
+              });
+          } else {
+            audioList.innerHTML = '<div style="font-size: 12px; color: var(--text-muted); padding: 4px 8px;">Áudio Padrão (Nativo)</div>';
+          }
         }
       }
 
@@ -17780,8 +18524,12 @@ function escapeHtml(str) {
       if (media) {
         saveWatchProgress(media.id, 60, media.duration || 3000, media);
       }
-      showToast('Iniciando VLC (Áudio 5.1)...');
-      fetch(`/api/open_vlc?path=${encodeURIComponent(videoPath)}`)
+      const isRemoteUrl = /^https?:\/\//i.test(videoPath || '');
+      const vlcEndpoint = isRemoteUrl
+        ? `/api/open_vlc?url=${encodeURIComponent(videoPath)}&title=${encodeURIComponent((media && media.title) || '')}`
+        : `/api/open_vlc?path=${encodeURIComponent(videoPath)}`;
+      showToast('Iniciando VLC...');
+      fetch(vlcEndpoint)
         .then(r => r.json())
         .then(data => {
           if (data.status === 'ok') {
@@ -17793,6 +18541,274 @@ function escapeHtml(str) {
         .catch(() => {
           showToast('Servidor offline para VLC');
         });
+    }
+
+    /* GERENCIAMENTO DE LISTAS M3U / M3U8 VOD (FILMES E SÉRIES) */
+    function openM3uVodModal() {
+      const modal = document.getElementById('m3uVodModal');
+      if (modal) modal.classList.add('active');
+      const box = document.getElementById('m3uVodStatusBox');
+      if (box) box.style.display = 'none';
+      loadM3uVodPlaylistsSummary();
+    }
+
+    function closeM3uVodModal() {
+      const modal = document.getElementById('m3uVodModal');
+      if (modal) modal.classList.remove('active');
+    }
+
+    function setM3uVodStatus(msg, isError = false) {
+      const box = document.getElementById('m3uVodStatusBox');
+      if (!box) return;
+      box.style.display = 'block';
+      box.style.background = isError ? 'rgba(239,68,68,0.16)' : 'rgba(16,185,129,0.14)';
+      box.style.border = isError ? '1px solid rgba(239,68,68,0.4)' : '1px solid rgba(16,185,129,0.35)';
+      box.style.color = isError ? '#fecaca' : '#a7f3d0';
+      box.innerText = msg;
+    }
+
+    function updateM3uSettingsSummary() {
+      const lists = state.m3uPlaylists || [];
+      const statusEl = document.getElementById('settingsM3uStatus');
+      const countsEl = document.getElementById('settingsM3uCounts');
+      if (statusEl) {
+        statusEl.innerText = lists.length > 0 ? `${lists.length} lista(s) ativa(s)` : 'Nenhuma lista';
+        statusEl.style.color = lists.length > 0 ? 'var(--ok)' : 'var(--text-muted)';
+      }
+      if (countsEl) {
+        const totalMovies = lists.reduce((acc, p) => acc + (p.movieCount || 0), 0);
+        const totalSeries = lists.reduce((acc, p) => acc + (p.seriesCount || 0), 0);
+        countsEl.innerText = `${totalMovies.toLocaleString('pt-BR')} filmes • ${totalSeries.toLocaleString('pt-BR')} séries`;
+      }
+    }
+
+    function renderM3uVodPlaylists(playlists) {
+      state.m3uPlaylists = playlists || [];
+      updateM3uSettingsSummary();
+      const container = document.getElementById('m3uVodPlaylistsList');
+      const btnAll = document.getElementById('btnDeleteAllM3u');
+      if (btnAll) btnAll.style.display = state.m3uPlaylists.length > 0 ? 'inline-flex' : 'none';
+      if (!container) return;
+
+      if (state.m3uPlaylists.length === 0) {
+        container.innerHTML = '<div style="color: #94a3b8; font-size: 13px;">Nenhuma lista M3U8 importada ainda.</div>';
+        return;
+      }
+
+      container.innerHTML = state.m3uPlaylists.map(pl => {
+        const sourceTag = pl.sourceType === 'url'
+          ? `🌐 ${escapeHtml(pl.sourceHost || 'URL')}`
+          : '📂 Arquivo Local';
+        const refreshBtn = pl.hasSourceUrl
+          ? `<button class="btn-profile-action dpad-focusable" onclick="refreshM3uVodPlaylist('${escapeHtml(pl.id)}')" style="padding: 6px 12px; font-size: 12px; background: rgba(59,130,246,0.18); border-color: rgba(59,130,246,0.4); color: #93c5fd;">🔄 Atualizar</button>`
+          : '';
+        return `
+          <div style="display:flex; justify-content:space-between; align-items:center; gap:12px; background:rgba(255,255,255,0.04); border:1px solid rgba(255,255,255,0.08); border-radius:12px; padding:12px 14px; flex-wrap:wrap;">
+            <div style="min-width:0; flex:1;">
+              <div style="font-size:14px; font-weight:700; color:#fff; white-space:nowrap; overflow:hidden; text-overflow:ellipsis;">${escapeHtml(pl.name)}</div>
+              <div style="font-size:12px; color:#94a3b8; margin-top:2px;">${sourceTag} • ${pl.movieCount || 0} filmes • ${pl.seriesCount || 0} séries (${pl.episodeCount || 0} eps)</div>
+            </div>
+            <div style="display:flex; gap:8px; align-items:center;">
+              ${refreshBtn}
+              <button class="btn-profile-action dpad-focusable" onclick="deleteM3uVodPlaylist('${escapeHtml(pl.id)}')" style="padding: 6px 12px; font-size: 12px; background: rgba(239,68,68,0.16); border-color: rgba(239,68,68,0.4); color: #fca5a5;">🗑️ Remover</button>
+            </div>
+          </div>
+        `;
+      }).join('');
+    }
+
+    async function loadM3uVodPlaylistsSummary() {
+      if (!window.location.protocol.startsWith('http')) return;
+      try {
+        const res = await fetch('/api/m3u/playlists');
+        if (!res.ok) return;
+        const data = await res.json();
+        renderM3uVodPlaylists(data.playlists || []);
+      } catch (e) {}
+    }
+
+    async function reloadCatalogFromServer() {
+      if (!window.location.protocol.startsWith('http')) return;
+      const [catRes, homeRes, movGrpRes, serGrpRes] = await Promise.allSettled([
+        fetch(`/api/filmes?t=${Date.now()}`).then(r => (r.ok ? r.json() : null)),
+        fetch(`/api/m3u/home?t=${Date.now()}`).then(r => (r.ok ? r.json() : null)),
+        fetch(`/api/m3u/groups?type=movie&t=${Date.now()}`).then(r => (r.ok ? r.json() : null)),
+        fetch(`/api/m3u/groups?type=series&t=${Date.now()}`).then(r => (r.ok ? r.json() : null)),
+      ]);
+      const catData = catRes.status === 'fulfilled' ? catRes.value : null;
+      if (catData && catData.catalog) {
+        state.all = catData.catalog;
+        state.catalogo = catData.catalog;
+        state.movies = catData.movies || catData.catalog.filter(x => x.type === 'movie');
+        state.series = catData.series || catData.catalog.filter(x => x.type === 'series');
+        if (catData.m3uStats) state.m3uStats = catData.m3uStats;
+        window.CATALOGO = state.all;
+        window.CATALOGO_FILMES = state.movies;
+        window.CATALOGO_SERIES = state.series;
+      }
+      const homeData = homeRes.status === 'fulfilled' ? homeRes.value : null;
+      if (homeData && homeData.status === 'ok') {
+        state.m3uHome = homeData;
+        if (homeData.totals) state.m3uStats = homeData.totals;
+        state.m3uItemCache = {};
+        cacheM3uItems(homeData.lancamentos);
+        cacheM3uItems(homeData.movies4k);
+        cacheM3uItems(homeData.seriesFeatured);
+      }
+      const movGrps = movGrpRes.status === 'fulfilled' ? movGrpRes.value : null;
+      state.m3uMovieGroups = (movGrps && Array.isArray(movGrps.groups)) ? movGrps.groups : [];
+      const serGrps = serGrpRes.status === 'fulfilled' ? serGrpRes.value : null;
+      state.m3uSeriesGroups = (serGrps && Array.isArray(serGrps.groups)) ? serGrps.groups : [];
+
+      setupHeroBanner();
+      renderHomeCarousels();
+      populateGenreFilter();
+      populateSeriesGroupFilter();
+      renderMoviesGrid();
+      renderSeriesGrid();
+      if (state.activeView === 'search') renderSearchResults();
+    }
+
+    async function importM3uVodFromFile() {
+      if (!window.location.protocol.startsWith('http')) {
+        setM3uVodStatus('⚠️ Inicie o servidor CineLocal para importar listas M3U8.', true);
+        return;
+      }
+      const fileInput = document.getElementById('m3uVodFileInput');
+      const nameInput = document.getElementById('m3uVodNameInput');
+      const btn = document.getElementById('btnImportM3uFile');
+      const file = fileInput && fileInput.files ? fileInput.files[0] : null;
+      if (!file) {
+        setM3uVodStatus('⚠️ Selecione um arquivo .m3u ou .m3u8 no seu computador.', true);
+        return;
+      }
+      const customName = (nameInput ? nameInput.value : '').trim() || file.name.replace(/\.(m3u8?|txt)$/i, '');
+      if (btn) btn.disabled = true;
+      setM3uVodStatus(`⏳ Enviando e indexando "${customName}" (${(file.size / (1024 * 1024)).toFixed(2)} MB) no banco local...`);
+      try {
+        const res = await fetch(`/api/m3u/import_file?name=${encodeURIComponent(customName)}`, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/octet-stream' },
+          body: file
+        });
+        const data = await res.json();
+        if (!res.ok || data.status !== 'ok') {
+          throw new Error(data.message || 'Falha ao importar lista');
+        }
+        renderM3uVodPlaylists(data.playlists || []);
+        await reloadCatalogFromServer();
+        const c = data.counts || {};
+        setM3uVodStatus(`✅ Lista "${customName}" importada: ${Number(c.movieCount || 0).toLocaleString('pt-BR')} filmes, ${Number(c.seriesCount || 0).toLocaleString('pt-BR')} séries (${Number(c.episodeCount || 0).toLocaleString('pt-BR')} episódios)!`);
+        showToast(`✅ M3U8 importado: ${Number(c.movieCount || 0).toLocaleString('pt-BR')} filmes e ${Number(c.seriesCount || 0).toLocaleString('pt-BR')} séries!`);
+        if (fileInput) fileInput.value = '';
+        if (nameInput) nameInput.value = '';
+      } catch (err) {
+        setM3uVodStatus(`⚠️ ${err.message || 'Erro ao importar arquivo.'}`, true);
+      } finally {
+        if (btn) btn.disabled = false;
+      }
+    }
+
+    async function importM3uVodFromUrl() {
+      if (!window.location.protocol.startsWith('http')) {
+        setM3uVodStatus('⚠️ Inicie o servidor CineLocal para importar listas M3U8.', true);
+        return;
+      }
+      const urlInput = document.getElementById('m3uVodUrlInput');
+      const nameInput = document.getElementById('m3uVodNameInput');
+      const btn = document.getElementById('btnImportM3uUrl');
+      const url = (urlInput ? urlInput.value : '').trim();
+      if (!url) {
+        setM3uVodStatus('⚠️ Informe a URL da lista .m3u ou .m3u8.', true);
+        return;
+      }
+      const customName = (nameInput ? nameInput.value : '').trim();
+      if (btn) btn.disabled = true;
+      setM3uVodStatus('⏳ Baixando e processando lista M3U8...');
+      try {
+        const res = await fetch('/api/m3u/import', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ name: customName, url: url })
+        });
+        const data = await res.json();
+        if (!res.ok || data.status !== 'ok') {
+          throw new Error(data.message || 'Falha ao importar URL');
+        }
+        renderM3uVodPlaylists(data.playlists || []);
+        await reloadCatalogFromServer();
+        const c = data.counts || {};
+        setM3uVodStatus(`✅ Lista importada: ${c.movieCount || 0} filmes, ${c.seriesCount || 0} séries (${c.episodeCount || 0} episódios)!`);
+        showToast(`✅ M3U8 importado: ${c.movieCount || 0} filmes e ${c.seriesCount || 0} séries!`);
+        if (urlInput) urlInput.value = '';
+        if (nameInput) nameInput.value = '';
+      } catch (err) {
+        setM3uVodStatus(`⚠️ ${err.message || 'Erro ao importar URL.'}`, true);
+      } finally {
+        if (btn) btn.disabled = false;
+      }
+    }
+
+    async function refreshM3uVodPlaylist(playlistId) {
+      setM3uVodStatus('🔄 Atualizando lista a partir da URL...');
+      try {
+        const res = await fetch('/api/m3u/refresh', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ id: playlistId })
+        });
+        const data = await res.json();
+        if (!res.ok || data.status !== 'ok') {
+          throw new Error(data.message || 'Erro ao atualizar lista');
+        }
+        renderM3uVodPlaylists(data.playlists || []);
+        await reloadCatalogFromServer();
+        const c = data.counts || {};
+        setM3uVodStatus(`✅ Lista atualizada: ${c.movieCount || 0} filmes, ${c.seriesCount || 0} séries.`);
+        showToast('🔄 Lista M3U8 atualizada!');
+      } catch (err) {
+        setM3uVodStatus(`⚠️ ${err.message || 'Falha ao atualizar lista.'}`, true);
+      }
+    }
+
+    async function deleteM3uVodPlaylist(playlistId) {
+      try {
+        const res = await fetch('/api/m3u/delete', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ id: playlistId })
+        });
+        const data = await res.json();
+        if (!res.ok || data.status !== 'ok') {
+          throw new Error(data.message || 'Erro ao remover lista');
+        }
+        renderM3uVodPlaylists(data.playlists || []);
+        await reloadCatalogFromServer();
+        setM3uVodStatus('🗑️ Lista removida e catálogo atualizado.');
+        showToast('🗑️ Lista M3U8 removida!');
+      } catch (err) {
+        setM3uVodStatus(`⚠️ ${err.message || 'Erro ao remover lista.'}`, true);
+      }
+    }
+
+    async function deleteAllM3uVodPlaylists() {
+      try {
+        const res = await fetch('/api/m3u/delete', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ all: true })
+        });
+        const data = await res.json();
+        if (!res.ok || data.status !== 'ok') {
+          throw new Error(data.message || 'Erro ao limpar listas');
+        }
+        renderM3uVodPlaylists(data.playlists || []);
+        await reloadCatalogFromServer();
+        setM3uVodStatus('🗑️ Todas as listas M3U8 foram removidas.');
+        showToast('🗑️ Todas as listas M3U8 removidas!');
+      } catch (err) {
+        setM3uVodStatus(`⚠️ ${err.message || 'Erro ao limpar listas.'}`, true);
+      }
     }
 
     function launchCurrentInVlc() {
@@ -17831,9 +18847,14 @@ function escapeHtml(str) {
         if (state.activeView === 'home') {
           switchView('movies');
         }
-        renderMoviesGrid();
+        if (state.activeView === 'series') {
+          renderSeriesGrid();
+        } else {
+          renderMoviesGrid();
+        }
       } else {
         renderMoviesGrid();
+        if (state.seriesGridRendered) renderSeriesGrid();
       }
     }
 
