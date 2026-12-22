@@ -10940,6 +10940,8 @@ function optimizePosterUrl(url, size = 'w342') {
       audioTracks: [],
       isTranscoding: false,
       transcodeOffset: 0,
+      transcodeUrl: '',
+      transcodeVideo: false,
       currentAudioIndex: 1,
       mediaTotalDuration: 0,
       watchProgress: JSON.parse(localStorage.getItem('cinelocal_watch_progress') || '{}'),
@@ -16583,14 +16585,48 @@ function optimizePosterUrl(url, size = 'w342') {
       return 0;
     }
 
+    function browserSupportsHevc() {
+      if (typeof window._cinelocalHevcSupport === 'boolean') {
+        return window._cinelocalHevcSupport;
+      }
+      let supported = false;
+      try {
+        const probe = document.createElement('video');
+        if (probe && typeof probe.canPlayType === 'function') {
+          const r1 = probe.canPlayType('video/mp4; codecs="hvc1.1.6.L93.B0"');
+          const r2 = probe.canPlayType('video/mp4; codecs="hev1.1.6.L93.B0"');
+          supported = (r1 === 'probably' || r2 === 'probably');
+        }
+      } catch (e) {}
+      window._cinelocalHevcSupport = supported;
+      return supported;
+    }
+
+    function buildStreamUrl(media, ss = 0, forceTranscode = false, overrideUrl = '') {
+      const targetSrc = overrideUrl || (media && media.videoPath) || '';
+      const seekSec = Math.max(0, Math.floor(ss || 0));
+      if (/^https?:\/\//i.test(targetSrc)) {
+        let streamUrl = `/api/stream?url=${encodeURIComponent(targetSrc)}&ss=${encodeURIComponent(seekSec)}`;
+        if (forceTranscode) streamUrl += '&transcode=1';
+        if (media && media.referer) streamUrl += `&ref=${encodeURIComponent(media.referer)}`;
+        if (media && media.userAgent) streamUrl += `&ua=${encodeURIComponent(media.userAgent)}`;
+        streamUrl += `&title=${encodeURIComponent((media && media.title) || 'M3U8')}`;
+        return streamUrl;
+      }
+      return `/api/stream?path=${encodeURIComponent(targetSrc)}&audio=${state.currentAudioIndex}&ss=${seekSec}`;
+    }
+
     function openPlayer(media, isEpisode = false, startTime = 0) {
       state.currentPlaying = media;
       state.nextEpCountdownActive = false;
       state.nextEpDismissed = false;
       state.isTranscoding = false;
       state.transcodeOffset = 0;
+      state.transcodeUrl = '';
+      state.transcodeVideo = false;
       state.currentAudioIndex = 1;
       state.mediaTotalDuration = (media.duration && media.duration > 30) ? media.duration : 0;
+      media._ffmpegStage = 0;
       clearInterval(nextEpCountdownTimer);
       const nextToast = document.getElementById('nextEpisodeToast');
       if (nextToast) nextToast.style.display = 'none';
@@ -16717,6 +16753,56 @@ function optimizePosterUrl(url, size = 'w342') {
             window.currentHlsInstance = hls;
             return;
           }
+          const srcTarget = (resolved && resolved.status === 'ok' && resolved.finalUrl) ? resolved.finalUrl : rawPath;
+          const startFfmpegStage = (stage) => {
+            if (playSeq !== state._playSessionSeq) return;
+            media._ffmpegStage = stage;
+            state.isTranscoding = true;
+            state.transcodeVideo = (stage === 2);
+            state.transcodeOffset = targetTime || 0;
+            state.transcodeUrl = srcTarget;
+            showToast(stage === 2
+              ? '🔄 Convertendo vídeo para H.264 no navegador (ou clique em Abrir no VLC)...'
+              : '🔄 Ajustando áudio/formato via FFmpeg...');
+            video.setAttribute('crossorigin', 'anonymous');
+            video.src = buildStreamUrl(media, targetTime || 0, stage === 2, srcTarget);
+            video.play().catch(() => {});
+          };
+
+          video.onerror = () => {
+            if (playSeq !== state._playSessionSeq) return;
+            if (state.ffmpegAvailable) {
+              if (media._ffmpegStage === 0) {
+                if (resolved && (resolved.isHevc || resolved.needsTranscode)) {
+                  startFfmpegStage(2);
+                } else {
+                  startFfmpegStage(1);
+                }
+              } else if (media._ffmpegStage === 1) {
+                startFfmpegStage(2);
+              } else {
+                showToast(state.vlcAvailable
+                  ? '⚠️ Não foi possível converter este formato no navegador. Use "Abrir no VLC".'
+                  : '⚠️ Erro ao converter/reproduzir stream remoto.');
+              }
+            } else {
+              showToast(state.vlcAvailable
+                ? '⚠️ Formato não suportado direto no navegador. Use "Abrir no VLC".'
+                : '⚠️ Erro ao reproduzir stream remoto.');
+            }
+          };
+
+          const shouldPreTranscode = Boolean(
+            resolved && resolved.status === 'ok' && state.ffmpegAvailable && (
+              (resolved.isHevc && !browserSupportsHevc()) ||
+              (resolved.needsTranscode && !resolved.isHevc)
+            )
+          );
+          if (shouldPreTranscode) {
+            startFfmpegStage(2);
+            return;
+          }
+
           const directUrl = (resolved && resolved.status === 'ok' && resolved.finalUrl) ? safeMediaUrl(resolved.finalUrl) : playUrl;
           if (resolved && resolved.status === 'ok' && !resolved.corsAllowed) {
             video.removeAttribute('crossorigin');
@@ -16724,26 +16810,6 @@ function optimizePosterUrl(url, size = 'w342') {
             video.setAttribute('crossorigin', 'anonymous');
           }
           video.src = directUrl;
-          video.onerror = () => {
-            if (playSeq !== state._playSessionSeq) return;
-            if (!media._triedFfmpegFallback && state.ffmpegAvailable && !state.isTranscoding) {
-              media._triedFfmpegFallback = true;
-              state.isTranscoding = true;
-              state.transcodeOffset = targetTime || 0;
-              const needsTranscode = Boolean(resolved && resolved.isHevc);
-              showToast(needsTranscode
-                ? '🔄 Vídeo 4K HEVC: convertendo para o navegador (ou clique em Abrir no VLC)...'
-                : '🔄 Convertendo áudio/formato via FFmpeg...');
-              video.setAttribute('crossorigin', 'anonymous');
-              const srcTarget = (resolved && resolved.finalUrl) ? resolved.finalUrl : rawPath;
-              video.src = `/api/stream?url=${encodeURIComponent(srcTarget)}&ss=${encodeURIComponent(targetTime || 0)}${needsTranscode ? '&transcode=1' : ''}&title=${encodeURIComponent(media.title || 'M3U8')}`;
-              video.play().catch(() => {});
-            } else {
-              showToast(state.vlcAvailable
-                ? '⚠️ Formato não suportado direto no navegador. Use "Abrir no VLC".'
-                : '⚠️ Erro ao reproduzir stream remoto.');
-            }
-          };
           video.play().catch(() => {});
         });
       } else {
@@ -16960,6 +17026,8 @@ function optimizePosterUrl(url, size = 'w342') {
 
       state.isTranscoding = false;
       state.transcodeOffset = 0;
+      state.transcodeUrl = '';
+      state.transcodeVideo = false;
       state.mediaTotalDuration = 0;
 
       clearInterval(nextEpCountdownTimer);
@@ -17020,7 +17088,7 @@ function optimizePosterUrl(url, size = 'w342') {
           video.play().catch(() => {});
           renderSubtitles(state.transcodeOffset);
         };
-        video.src = `/api/stream?path=${encodeURIComponent(state.currentPlaying.videoPath)}&audio=${state.currentAudioIndex}&ss=${state.transcodeOffset}`;
+        video.src = buildStreamUrl(state.currentPlaying, state.transcodeOffset, state.transcodeVideo, state.transcodeUrl);
         video.load();
       } else {
         video.currentTime = target;
@@ -17041,7 +17109,7 @@ function optimizePosterUrl(url, size = 'w342') {
           video.play().catch(() => {});
           renderSubtitles(state.transcodeOffset);
         };
-        video.src = `/api/stream?path=${encodeURIComponent(state.currentPlaying.videoPath)}&audio=${state.currentAudioIndex}&ss=${state.transcodeOffset}`;
+        video.src = buildStreamUrl(state.currentPlaying, state.transcodeOffset, state.transcodeVideo, state.transcodeUrl);
         video.load();
       } else {
         video.currentTime = target;
@@ -17078,7 +17146,7 @@ function optimizePosterUrl(url, size = 'w342') {
             video.play().catch(() => {});
             renderSubtitles(state.transcodeOffset);
           };
-          video.src = `/api/stream?path=${encodeURIComponent(state.currentPlaying.videoPath)}&audio=${state.currentAudioIndex}&ss=${state.transcodeOffset}`;
+          video.src = buildStreamUrl(state.currentPlaying, state.transcodeOffset, state.transcodeVideo, state.transcodeUrl);
           video.load();
         }
       } else {

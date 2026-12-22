@@ -392,6 +392,95 @@ def get_ffmpeg_bin():
             return candidate
     return None
 
+_H264_ENCODER_LOCK = threading.Lock()
+_H264_ENCODER_CACHE = {}
+_SCALE_1080P_FILTER = "scale='trunc(min(1920,iw)/2)*2':-2"
+_LIBX264_ARGS = [
+    "-vf", _SCALE_1080P_FILTER,
+    "-c:v", "libx264",
+    "-preset", "ultrafast",
+    "-tune", "zerolatency",
+    "-crf", "23",
+    "-pix_fmt", "yuv420p",
+]
+
+def get_best_h264_encoder_args(ffmpeg_bin):
+    """Seleciona e cacheia o melhor encoder H.264 funcional (GPU NVENC/QSV/AMF ou libx264)."""
+    if not ffmpeg_bin:
+        return ("libx264", list(_LIBX264_ARGS))
+    with _H264_ENCODER_LOCK:
+        cached = _H264_ENCODER_CACHE.get(ffmpeg_bin)
+        if cached is not None:
+            return (cached[0], list(cached[1]))
+
+    candidates = [
+        ("h264_nvenc", ["-vf", _SCALE_1080P_FILTER, "-c:v", "h264_nvenc", "-preset", "p1", "-tune", "ll", "-rc", "vbr", "-b:v", "6M", "-maxrate", "8M", "-pix_fmt", "yuv420p"]),
+        ("h264_qsv", ["-vf", _SCALE_1080P_FILTER, "-c:v", "h264_qsv", "-preset", "veryfast", "-b:v", "6M", "-maxrate", "8M", "-pix_fmt", "yuv420p"]),
+        ("h264_amf", ["-vf", _SCALE_1080P_FILTER, "-c:v", "h264_amf", "-quality", "speed", "-rc", "vbr_peak", "-b:v", "6M", "-maxrate", "8M", "-pix_fmt", "yuv420p"]),
+    ]
+
+    selected = ("libx264", _LIBX264_ARGS)
+    for name, args in candidates:
+        test_cmd = [
+            ffmpeg_bin,
+            "-hide_banner",
+            "-loglevel", "error",
+            "-f", "lavfi",
+            "-i", "color=c=black:s=256x144:d=0.1:r=24",
+            "-frames:v", "2",
+            *args,
+            "-f", "mp4",
+            "-movflags", "frag_keyframe+empty_moov+default_base_moof",
+            "pipe:1",
+        ]
+        try:
+            res = subprocess.run(test_cmd, stdout=subprocess.PIPE, stderr=subprocess.PIPE, timeout=5)
+            if res.returncode == 0 and len(res.stdout) > 0:
+                selected = (name, args)
+                break
+        except Exception:
+            continue
+
+    with _H264_ENCODER_LOCK:
+        _H264_ENCODER_CACHE[ffmpeg_bin] = (selected[0], list(selected[1]))
+    return (selected[0], list(selected[1]))
+
+def _cleanup_proc(proc):
+    if not proc:
+        return
+    try:
+        proc.kill()
+    except Exception:
+        pass
+    try:
+        proc.wait(timeout=1)
+    except Exception:
+        pass
+
+def _start_ffmpeg_and_read_first(cmd):
+    """Inicia FFmpeg, drena stderr em background (sem deadlock de pipe) e lê o primeiro bloco."""
+    proc = subprocess.Popen(cmd, stdout=subprocess.PIPE, stderr=subprocess.PIPE, stdin=subprocess.DEVNULL)
+    err_chunks = []
+    err_len = [0]
+
+    def _drain_stderr():
+        try:
+            while True:
+                data = proc.stderr.read(1024)
+                if not data:
+                    break
+                if err_len[0] < 4096:
+                    take = data[: 4096 - err_len[0]]
+                    err_chunks.append(take)
+                    err_len[0] += len(take)
+        except Exception:
+            pass
+
+    t_err = threading.Thread(target=_drain_stderr, daemon=True)
+    t_err.start()
+    first_chunk = proc.stdout.read(65536) if proc.stdout else b""
+    return proc, first_chunk, err_chunks, t_err
+
 def get_best_audio_stream(movie_path):
     if movie_path in AUDIO_CACHE:
         return AUDIO_CACHE[movie_path]
@@ -1472,7 +1561,14 @@ def resolve_m3u_vod_url(target_url, referer=None, user_agent=None):
                 or '.m3u8' in final_url.lower()
                 or head_buf.startswith(b'#EXTM3U')
             )
-            is_hevc = (b'hvc1' in head_buf or b'hev1' in head_buf)
+            is_hevc = any(tag in head_buf for tag in (b'hvc1', b'hev1', b'dvh1', b'dvhe'))
+            is_legacy_codec = any(tag in head_buf for tag in (b'mp4v', b'divx', b'xvid', b'mpg2', b'wmv3'))
+            if b'ftyp' in head_buf[:16]:
+                moov_idx = head_buf.find(b'moov')
+                mdat_idx = head_buf.find(b'mdat')
+                is_faststart = (moov_idx != -1) and (mdat_idx == -1 or moov_idx < mdat_idx)
+            else:
+                is_faststart = True
             payload = {
                 "status": "ok",
                 "httpStatus": resp.status,
@@ -1482,6 +1578,8 @@ def resolve_m3u_vod_url(target_url, referer=None, user_agent=None):
                 "acceptRanges": accept_ranges,
                 "isHls": is_hls,
                 "isHevc": is_hevc,
+                "needsTranscode": is_hevc or is_legacy_codec,
+                "faststart": is_faststart,
                 "cached": False,
             }
             _set_cached_resolved_vod(target_url, ref_clean, ua_clean, payload, 200)
@@ -2926,10 +3024,16 @@ class CineLocalStreamingHandler(http.server.SimpleHTTPRequestHandler):
                     return
 
                 transcode_video = query_params.get('transcode', ['0'])[0] in ('1', 'true', 'True')
+                ref_param = query_params.get('ref', [''])[0]
+                ua_param = query_params.get('ua', [''])[0]
+                ref_clean = re.sub(r'[\r\n\x00]', '', ref_param or '').strip() if ref_param else ""
+                if ref_clean and not ref_clean.lower().startswith(('http://', 'https://')):
+                    ref_clean = ""
+                ua_clean = re.sub(r'[\r\n\x00]', '', ua_param or '').strip() if ua_param else ""
 
                 if stream_url:
                     input_source = stream_url
-                    cached_vod = _get_cached_resolved_vod(stream_url)
+                    cached_vod = _get_cached_resolved_vod(stream_url, ref_clean, ua_clean) or _get_cached_resolved_vod(stream_url)
                     if cached_vod and cached_vod.get("status_http") == 200:
                         c_url = (cached_vod.get("payload") or {}).get("finalUrl")
                         if c_url:
@@ -2961,38 +3065,70 @@ class CineLocalStreamingHandler(http.server.SimpleHTTPRequestHandler):
                     self.end_headers()
                     return
 
-                log_event("🔊", "DIRECT STREAM", f"{'Transcodificando H264+AAC' if transcode_video else 'Remuxando stream AAC'} para '{movie_name}' ({client_ip})")
-
-                # Monta comando FFmpeg Direct Stream (cópia de vídeo ou transcodificação H.264 para HEVC + Áudio AAC)
-                cmd = [
+                cmd_prefix = [
                     ffmpeg_bin,
                     "-nostdin",
                     "-nostats",
                     "-loglevel", "error",
-                    "-ss", str(seek_val),
                 ]
+                if seek_val > 0:
+                    cmd_prefix.extend(["-ss", str(seek_val)])
                 if stream_url:
-                    cmd.extend(["-probesize", "1000000", "-analyzeduration", "1000000", "-fflags", "+nobuffer+discardcorrupt", "-protocol_whitelist", "http,https,tcp,tls,crypto"])
-                video_codec_args = (
-                    ["-c:v", "libx264", "-preset", "ultrafast", "-crf", "23", "-pix_fmt", "yuv420p"]
-                    if transcode_video
-                    else ["-c:v", "copy"]
-                )
-                cmd.extend([
-                    "-i", input_source,
-                    "-map", "0:v:0",
-                    "-map", map_audio,
-                    *video_codec_args,
-                    "-c:a", "aac",
-                    "-b:a", "192k",
-                    "-ac", "2",
-                    "-f", "mp4",
-                    "-movflags", "frag_keyframe+empty_moov+default_base_moof",
-                    "pipe:1"
-                ])
-                
-                proc = subprocess.Popen(cmd, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, stdin=subprocess.DEVNULL)
-                
+                    cmd_prefix.extend([
+                        "-user_agent", ua_clean or "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/126.0 Safari/537.36",
+                    ])
+                    if ref_clean:
+                        cmd_prefix.extend(["-headers", f"Referer: {ref_clean}\r\n"])
+                    cmd_prefix.extend([
+                        "-reconnect", "1",
+                        "-reconnect_streamed", "1",
+                        "-reconnect_delay_max", "2",
+                        "-rw_timeout", "15000000",
+                        "-probesize", "2000000",
+                        "-analyzeduration", "2000000",
+                        "-fflags", "+nobuffer+discardcorrupt",
+                        "-protocol_whitelist", "http,https,tcp,tls,crypto",
+                    ])
+
+                if transcode_video:
+                    enc_name, video_codec_args = get_best_h264_encoder_args(ffmpeg_bin)
+                else:
+                    enc_name, video_codec_args = ("copy", ["-c:v", "copy"])
+
+                def _build_stream_cmd(codec_args):
+                    return [
+                        *cmd_prefix,
+                        "-i", input_source,
+                        "-map", "0:v:0",
+                        "-map", map_audio,
+                        *codec_args,
+                        "-c:a", "aac",
+                        "-b:a", "192k",
+                        "-ac", "2",
+                        "-f", "mp4",
+                        "-movflags", "frag_keyframe+empty_moov+default_base_moof",
+                        "pipe:1",
+                    ]
+
+                log_event("🔊", "DIRECT STREAM", f"{f'Transcodificando H264 ({enc_name})+AAC' if transcode_video else 'Remuxando stream AAC'} para '{movie_name}' ({client_ip})")
+
+                proc, first_chunk, err_chunks, t_err = _start_ffmpeg_and_read_first(_build_stream_cmd(video_codec_args))
+
+                if not first_chunk and transcode_video and enc_name != "libx264":
+                    _cleanup_proc(proc)
+                    t_err.join(timeout=0.5)
+                    log_event("⚠️", "DIRECT STREAM", f"Encoder {enc_name} não produziu dados para '{movie_name}', tentando libx264 (CPU)")
+                    proc, first_chunk, err_chunks, t_err = _start_ffmpeg_and_read_first(_build_stream_cmd(list(_LIBX264_ARGS)))
+
+                if not first_chunk:
+                    _cleanup_proc(proc)
+                    t_err.join(timeout=0.5)
+                    err_text = b"".join(err_chunks).decode("utf-8", errors="ignore").strip()
+                    err_clean = re.sub(r'[\r\n]+', ' ', err_text).strip()
+                    log_event("⚠️", "DIRECT STREAM", f"FFmpeg falhou para '{movie_name}': {err_clean[:300] or 'sem dados de vídeo'}")
+                    self.send_error(502, f"Falha na conversão FFmpeg: {err_clean[:160] or 'sem dados de vídeo'}")
+                    return
+
                 try:
                     self.connection.settimeout(None)
                 except OSError:
@@ -3004,8 +3140,9 @@ class CineLocalStreamingHandler(http.server.SimpleHTTPRequestHandler):
                 self.send_header('Access-Control-Allow-Origin', '*')
                 self.send_header('Cache-Control', 'no-cache')
                 self.end_headers()
-                
+
                 try:
+                    self.wfile.write(first_chunk)
                     while True:
                         chunk = proc.stdout.read(65536)
                         if not chunk:
@@ -3014,11 +3151,7 @@ class CineLocalStreamingHandler(http.server.SimpleHTTPRequestHandler):
                 except (BrokenPipeError, ConnectionResetError):
                     pass
                 finally:
-                    proc.kill()
-                    try:
-                        proc.wait(timeout=1)
-                    except Exception:
-                        pass
+                    _cleanup_proc(proc)
                 return
             except Exception as e:
                 self.send_error(500, f'Erro no streaming: {e}')
