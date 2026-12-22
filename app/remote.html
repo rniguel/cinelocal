@@ -164,6 +164,8 @@
       align-items: center;
       justify-content: center;
       margin: 8px 0;
+      touch-action: none;
+      user-select: none;
     }
 
     .dpad-btn {
@@ -175,11 +177,15 @@
       align-items: center;
       justify-content: center;
       cursor: pointer;
-      transition: all 0.1s ease;
+      touch-action: none;
+      transition: transform 90ms var(--ease-out), background-color 90ms var(--ease-out), color 90ms var(--ease-out);
     }
 
-    .dpad-btn:active {
+    .dpad-btn:active,
+    .dpad-btn.is-pressed {
       color: #fff;
+      background: rgba(229, 9, 20, 0.28);
+      transform: scale(0.95);
     }
 
     .dpad-up {
@@ -214,10 +220,6 @@
       border-radius: 0 125px 125px 0;
     }
 
-    .dpad-btn:active {
-      background: rgba(229, 9, 20, 0.25);
-    }
-
     .dpad-center {
       width: 96px;
       height: 96px;
@@ -232,15 +234,23 @@
       align-items: center;
       justify-content: center;
       cursor: pointer;
+      touch-action: none;
       z-index: 2;
-      transition: transform 140ms var(--ease-out), background-color 140ms var(--ease-out), border-color 140ms var(--ease-out);
+      transition: transform 90ms var(--ease-out), background-color 90ms var(--ease-out), border-color 90ms var(--ease-out);
     }
 
-    .dpad-center:active {
+    .dpad-center:active,
+    .dpad-center.is-pressed {
       transform: scale(0.92);
       background: var(--primary);
       box-shadow: 0 0 20px rgba(229, 9, 20, 0.6);
       border-color: var(--primary);
+    }
+
+    .btn-round.is-pressed,
+    .btn-tile.is-pressed,
+    .btn-pill.is-pressed {
+      transform: scale(0.94);
     }
 
     .playback-row {
@@ -944,48 +954,64 @@
 
     async function sendAction(action, payload = {}) {
       if (navigator.vibrate) {
-        navigator.vibrate(25);
+        navigator.vibrate(12);
       }
 
+      const controller = typeof AbortController !== 'undefined' ? new AbortController() : null;
+      const timeoutId = controller ? setTimeout(() => controller.abort(), 2000) : null;
       try {
         const bodyData = { action, target: targetSessionId || '', ...payload };
         const res = await fetch('/api/remote/action', {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify(bodyData),
-          keepalive: true
+          keepalive: true,
+          signal: controller ? controller.signal : undefined
         });
 
-        if (res.ok) {
-          updateConnectionStatus(true);
-        } else {
-          updateConnectionStatus(false);
-        }
+        updateConnectionStatus(res.ok);
       } catch (err) {
         updateConnectionStatus(false);
+      } finally {
+        if (timeoutId) clearTimeout(timeoutId);
       }
     }
 
     /* LÓGICA DA BARRA DE PESQUISA NA TV (ISSUE #2) */
     let remoteCatalog = [];
+    let remoteCatalogLoaded = false;
+    let remoteCatalogPromise = null;
     let searchDebounceTimer = null;
 
-    async function loadRemoteCatalog() {
-      try {
-        const res = await fetch('/api/filmes');
-        if (res.ok) {
-          const data = await res.json();
-          remoteCatalog = data.catalog || [];
+    async function ensureRemoteCatalogLoaded() {
+      if (remoteCatalogLoaded) return remoteCatalog;
+      if (remoteCatalogPromise) return remoteCatalogPromise;
+      remoteCatalogPromise = (async () => {
+        try {
+          const res = await fetch('/api/filmes');
+          if (res.ok) {
+            const data = await res.json();
+            remoteCatalog = data.catalog || [];
+            remoteCatalogLoaded = true;
+          }
+        } catch (e) {
+        } finally {
+          remoteCatalogPromise = null;
         }
-      } catch (e) {}
+        return remoteCatalog;
+      })();
+      return remoteCatalogPromise;
     }
-    loadRemoteCatalog();
 
     const searchInput = document.getElementById('remoteSearchInput');
     const searchClearBtn = document.getElementById('remoteSearchClearBtn');
     const searchResultsEl = document.getElementById('remoteSearchResults');
 
     if (searchInput) {
+      searchInput.addEventListener('focus', () => {
+        ensureRemoteCatalogLoaded();
+      }, { once: true });
+
       searchInput.addEventListener('input', (e) => {
         const val = e.target.value;
         if (val.trim()) {
@@ -999,7 +1025,11 @@
           sendAction('search', { query: val });
         }, 180);
 
-        renderRemoteSearchResults(val);
+        if (!remoteCatalogLoaded) {
+          ensureRemoteCatalogLoaded().then(() => renderRemoteSearchResults(searchInput.value));
+        } else {
+          renderRemoteSearchResults(val);
+        }
       });
     }
 
@@ -1043,7 +1073,7 @@
         const typeLabel = item.type === 'series' ? 'Série' : 'Filme';
         return `
           <div class="search-result-item" onclick="selectRemoteMedia('${item.id}', '${item.title.replace(/'/g, "\\'")}')">
-            <img class="result-thumb" src="${item.posterPath || ''}" alt="" onerror="this.style.display='none'">
+            <img class="result-thumb" src="${item.posterPath || ''}" alt="" loading="lazy" decoding="async" onerror="this.style.display='none'">
             <div class="result-info">
               <div class="result-title">${item.title}</div>
               <div class="result-meta">${typeLabel}${year}</div>
@@ -1079,46 +1109,105 @@
       }
     }
 
-    // Vincula eventos distinguindo toques rápidos (tap) de gestos de scroll/arraste
+    // D-Pad responde instantaneamente no pointerdown + auto-repeat suave ao segurar;
+    // botões em área rolável continuam protegidos contra disparos acidentais durante scroll (Issue #6).
+    const REPEATABLE_DPAD_ACTIONS = new Set(['up', 'down', 'left', 'right']);
+    const REPEATABLE_CONTROL_ACTIONS = new Set(['vol_up', 'vol_down', 'skip_fwd', 'skip_bwd']);
+    const activePressCleanups = new Set();
+
     document.querySelectorAll('[data-action]').forEach(btn => {
       const action = btn.getAttribute('data-action');
+      const isDpadControl = Boolean(btn.closest('.dpad-container'));
       let startX = 0;
       let startY = 0;
       let isScrolling = false;
       let pointerId = null;
+      let repeatDelayTimer = null;
+      let repeatIntervalTimer = null;
+      let repeatFired = false;
+
+      const stopTimers = () => {
+        if (repeatDelayTimer) {
+          clearTimeout(repeatDelayTimer);
+          repeatDelayTimer = null;
+        }
+        if (repeatIntervalTimer) {
+          clearInterval(repeatIntervalTimer);
+          repeatIntervalTimer = null;
+        }
+        btn.classList.remove('is-pressed');
+      };
+
+      const startAutoRepeat = (initialDelayMs, intervalMs) => {
+        repeatDelayTimer = setTimeout(() => {
+          repeatIntervalTimer = setInterval(() => {
+            if (isScrolling) {
+              stopTimers();
+              return;
+            }
+            repeatFired = true;
+            sendAction(action);
+          }, intervalMs);
+        }, initialDelayMs);
+      };
+
+      const cancelPress = () => {
+        isScrolling = true;
+        pointerId = null;
+        stopTimers();
+      };
+      activePressCleanups.add(cancelPress);
 
       btn.addEventListener('pointerdown', (e) => {
+        stopTimers();
         startX = e.clientX;
         startY = e.clientY;
         isScrolling = false;
+        repeatFired = false;
         pointerId = e.pointerId;
+        btn.classList.add('is-pressed');
+
+        if (isDpadControl) {
+          sendAction(action);
+          if (REPEATABLE_DPAD_ACTIONS.has(action)) {
+            startAutoRepeat(280, 95);
+          }
+        } else if (REPEATABLE_CONTROL_ACTIONS.has(action)) {
+          startAutoRepeat(320, 140);
+        }
       });
 
       btn.addEventListener('pointermove', (e) => {
-        if (pointerId !== null && !isScrolling) {
+        if (pointerId !== null && !isScrolling && !isDpadControl) {
           const dist = Math.hypot(e.clientX - startX, e.clientY - startY);
           if (dist > 8) {
             isScrolling = true;
+            stopTimers();
           }
         }
       });
 
-      btn.addEventListener('pointerup', (e) => {
-        if (!isScrolling && pointerId !== null) {
+      btn.addEventListener('pointerup', () => {
+        if (!isDpadControl && !isScrolling && pointerId !== null && !repeatFired) {
           sendAction(action);
         }
         pointerId = null;
+        stopTimers();
       });
 
-      btn.addEventListener('pointercancel', () => {
-        isScrolling = true;
-        pointerId = null;
+      btn.addEventListener('pointercancel', cancelPress);
+      btn.addEventListener('pointerleave', () => {
+        if (pointerId !== null) cancelPress();
       });
 
       // Evita disparo duplicado por emulação de clique do navegador
       btn.addEventListener('click', (e) => {
         e.preventDefault();
       });
+    });
+
+    window.addEventListener('blur', () => {
+      activePressCleanups.forEach(fn => fn());
     });
 
     // Verificação de conectividade periódica
@@ -1133,6 +1222,10 @@
 
     /* NAVEGAÇÃO POR ABAS E CATÁLOGO MOBILE (ISSUE #1) */
     let currentCatalogFilter = 'all';
+    let remoteFilteredItems = [];
+    let remoteRenderedCount = 0;
+    let remoteCatalogObserver = null;
+    const REMOTE_CATALOG_BATCH = 40;
 
     function switchRemoteTab(tab) {
       const btnDpad = document.getElementById('tabBtnDpad');
@@ -1161,9 +1254,68 @@
       renderFullCatalog();
     }
 
-    function renderFullCatalog() {
+    function buildCatalogCardHtml(item) {
+      const year = item.year ? ` • ${item.year}` : '';
+      const rating = item.rating ? ` ⭐ ${item.rating}` : '';
+      const safeTitle = String(item.title || '').replace(/\\/g, '\\\\').replace(/'/g, "\\'");
+      return `
+        <div class="catalog-card">
+          <img src="${item.posterPath || ''}" alt="" loading="lazy" decoding="async" onerror="this.src='data:image/svg+xml,<svg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 100 150%22 fill=%22%231e2638%22><text y=%2250%25%22 x=%2250%25%22 text-anchor=%22middle%22 fill=%22%23fff%22 font-size=%2214%22>🎬</text></svg>'">
+          <div class="catalog-card-info">
+            <div class="catalog-card-title">${item.title}</div>
+            <div class="catalog-card-meta">${(item.type === 'series' ? 'Série' : 'Filme') + year + rating}</div>
+            <div class="catalog-card-actions">
+              <button class="btn-card-action btn-card-info" onclick="selectRemoteMedia('${item.id}', '${safeTitle}')">
+                👁️ Abrir
+              </button>
+              <button class="btn-card-action btn-card-play" onclick="playRemoteMedia('${item.id}', '${safeTitle}')">
+                ▶ Play
+              </button>
+            </div>
+          </div>
+        </div>
+      `;
+    }
+
+    function appendRemoteCatalogBatch() {
+      const grid = document.getElementById('catalogGridEl');
+      if (!grid || remoteRenderedCount >= remoteFilteredItems.length) return;
+      const prevSentinel = document.getElementById('remoteCatalogSentinel');
+      if (prevSentinel) prevSentinel.remove();
+
+      const nextEnd = Math.min(remoteRenderedCount + REMOTE_CATALOG_BATCH, remoteFilteredItems.length);
+      const slice = remoteFilteredItems.slice(remoteRenderedCount, nextEnd);
+      remoteRenderedCount = nextEnd;
+      grid.insertAdjacentHTML('beforeend', slice.map(buildCatalogCardHtml).join(''));
+
+      if (remoteRenderedCount < remoteFilteredItems.length) {
+        grid.insertAdjacentHTML(
+          'beforeend',
+          `<div id="remoteCatalogSentinel" style="grid-column: span 2; text-align: center; padding: 12px;">
+             <button class="chip-btn" onclick="appendRemoteCatalogBatch()">Carregar mais (${remoteFilteredItems.length - remoteRenderedCount} restantes)</button>
+           </div>`
+        );
+        const sentinel = document.getElementById('remoteCatalogSentinel');
+        if (sentinel && typeof IntersectionObserver !== 'undefined') {
+          if (remoteCatalogObserver) remoteCatalogObserver.disconnect();
+          remoteCatalogObserver = new IntersectionObserver((entries) => {
+            if (entries.some(en => en.isIntersecting)) {
+              appendRemoteCatalogBatch();
+            }
+          }, { rootMargin: '250px' });
+          remoteCatalogObserver.observe(sentinel);
+        }
+      }
+    }
+
+    async function renderFullCatalog() {
       const grid = document.getElementById('catalogGridEl');
       if (!grid) return;
+
+      if (!remoteCatalogLoaded) {
+        grid.innerHTML = '<div style="grid-column: span 2; text-align: center; padding: 20px; color: var(--text-muted); font-size: 13px;">Carregando filmes e séries...</div>';
+        await ensureRemoteCatalogLoaded();
+      }
 
       if (!remoteCatalog || remoteCatalog.length === 0) {
         grid.innerHTML = '<div style="grid-column: span 2; text-align: center; padding: 20px; color: var(--text-muted);">Nenhum título encontrado</div>';
@@ -1185,27 +1337,14 @@
         items = items.filter(i => (i.genres || []).some(g => g.toLowerCase().includes('drama')));
       }
 
-      grid.innerHTML = items.map(item => {
-        const year = item.year ? ` • ${item.year}` : '';
-        const rating = item.rating ? ` ⭐ ${item.rating}` : '';
-        return `
-          <div class="catalog-card">
-            <img src="${item.posterPath || ''}" alt="" onerror="this.src='data:image/svg+xml,<svg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 100 150%22 fill=%22%231e2638%22><text y=%2250%25%22 x=%2250%25%22 text-anchor=%22middle%22 fill=%22%23fff%22 font-size=%2214%22>🎬</text></svg>'">
-            <div class="catalog-card-info">
-              <div class="catalog-card-title">${item.title}</div>
-              <div class="catalog-card-meta">${(item.type === 'series' ? 'Série' : 'Filme') + year + rating}</div>
-              <div class="catalog-card-actions">
-                <button class="btn-card-action btn-card-info" onclick="selectRemoteMedia('${item.id}', '${item.title.replace(/'/g, "\\'")}')">
-                  👁️ Abrir
-                </button>
-                <button class="btn-card-action btn-card-play" onclick="playRemoteMedia('${item.id}', '${item.title.replace(/'/g, "\\'")}')">
-                  ▶ Play
-                </button>
-              </div>
-            </div>
-          </div>
-        `;
-      }).join('');
+      if (remoteCatalogObserver) {
+        remoteCatalogObserver.disconnect();
+        remoteCatalogObserver = null;
+      }
+      remoteFilteredItems = items;
+      remoteRenderedCount = 0;
+      grid.innerHTML = '';
+      appendRemoteCatalogBatch();
     }
 
     function playRemoteMedia(id, title) {
