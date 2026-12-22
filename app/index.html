@@ -5,35 +5,54 @@
   <meta http-equiv="Cache-Control" content="no-cache, no-store, must-revalidate">
   <meta http-equiv="Pragma" content="no-cache">
   <meta http-equiv="Expires" content="0">
-  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
   <title>CineLocal - Home Theater & Streaming</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Plus+Jakarta+Sans:wght@500;600;700;800&display=swap" rel="stylesheet">
   <script src="https://cdn.jsdelivr.net/npm/hls.js@1"></script>
   <link rel="manifest" href="/manifest.json">
-  <meta name="theme-color" content="#e50914">
+  <meta name="theme-color" content="#08090c">
   <meta name="apple-mobile-web-app-capable" content="yes">
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
   <link rel="apple-touch-icon" href="/icon-192.png">
   <style>
     :root {
-      --bg-dark: #090b10;
-      --bg-card: #131722;
-      --bg-card-hover: #1c2233;
-      --bg-surface: #171c2a;
+      color-scheme: dark;
+      --bg-canvas: #08090c;
+      --bg-dark: #08090c;
+      --bg-surface: #111318;
+      --bg-card: #111318;
+      --bg-elevated: #191c24;
+      --bg-card-hover: #1d212b;
+      --bg-glass: rgba(14, 16, 22, 0.84);
       --primary: #e50914;
-      --primary-hover: #f40612;
-      --accent: #6366f1;
-      --gold: #f5c518;
-      --vlc-orange: #ff8800;
-      --text-main: #f8fafc;
-      --text-muted: #94a3b8;
+      --primary-hover: #f41823;
+      --accent: #e50914;
+      --accent-soft: rgba(229, 9, 20, 0.16);
+      --gold: #eab308;
+      --vlc-orange: #f97316;
+      --ok: #22c55e;
+      --warn: #eab308;
+      --info: #38bdf8;
+      --text-main: #f4f5f7;
+      --text-secondary: #b4b9c4;
+      --text-muted: #7e8594;
       --border: rgba(255, 255, 255, 0.08);
-      --border-focus: rgba(229, 9, 20, 0.6);
+      --border-strong: rgba(255, 255, 255, 0.16);
+      --border-focus: rgba(255, 255, 255, 0.85);
       --radius-sm: 8px;
       --radius-md: 12px;
-      --radius-lg: 18px;
-      --shadow-sm: 0 4px 6px -1px rgba(0, 0, 0, 0.3);
-      --shadow-lg: 0 20px 25px -5px rgba(0, 0, 0, 0.7);
-      --font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+      --radius-lg: 16px;
+      --shadow-sm: 0 4px 12px rgba(0, 0, 0, 0.45);
+      --shadow-lg: 0 24px 48px -12px rgba(0, 0, 0, 0.85);
+      --ease-out: cubic-bezier(0.23, 1, 0.32, 1);
+      --ease-drawer: cubic-bezier(0.32, 0.72, 0, 1);
+      --sidebar-w: 80px;
+      --tv-safe-x: clamp(28px, 3.5vw, 56px);
+      --tv-safe-y: clamp(20px, 2.8vh, 44px);
+      --font-display: "Plus Jakarta Sans", -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+      --font-family: "Inter", -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
     }
 
     * {
@@ -2774,15 +2793,18 @@
     }
 
     /* ========================================================================= */
-    /* 📺 CINELOCAL SMART TV PRO EXPERIENCE (AWWWARDS / APPLE TV+ GRADE)          */
+    /* 📺 CINELOCAL SMART TV PRO EXPERIENCE (10-FOOT CINEMA UI)                   */
     /* ========================================================================= */
     body.is-tv {
       --blur-strength: 0px !important;
       --radius-md: 14px;
-      background: #06080d !important;
-      overflow-x: hidden !important;
-      cursor: none !important;
-      scroll-behavior: auto !important;
+      background: var(--bg-canvas);
+      overflow-x: hidden;
+      scroll-behavior: auto;
+    }
+
+    body.is-tv.tv-cursor-idle {
+      cursor: none;
     }
 
     body.is-tv,
@@ -2792,267 +2814,169 @@
       scroll-behavior: auto !important;
     }
 
-    /* HEADER OCULTO NA SMART TV - A SIDEBAR NETFLIX É O MENU OFICIAL ÚNICO */
-    body.is-tv header,
-    body header {
-      display: none !important;
-    }
-
     body.is-tv .netflix-sidebar {
-      position: fixed !important;
-      top: 0 !important;
-      bottom: 0 !important;
-      left: 0 !important;
-      width: 88px !important;
-      z-index: 950 !important;
-      display: flex !important;
-      visibility: visible !important;
-      opacity: 1 !important;
+      position: fixed;
+      top: 0;
+      bottom: 0;
+      left: 0;
+      width: var(--sidebar-w);
+      z-index: 950;
+      display: flex;
+      visibility: visible;
+      opacity: 1;
+      background: #0b0d12;
     }
 
     body.is-tv .netflix-sidebar.expanded,
-    body.is-tv .netflix-sidebar:hover,
     body.is-tv .netflix-sidebar:focus-within {
-      width: 260px !important;
+      width: 264px;
     }
 
-    body.is-tv #homeView,
-    body.is-tv #moviesView,
-    body.is-tv #seriesView,
-    body.is-tv #liveTvView,
-    body.is-tv #searchView,
-    body.is-tv #mediaDetailView,
-    body.is-tv #settingsView {
-      padding-left: 88px !important;
-      padding-top: 0 !important;
-      box-sizing: border-box !important;
-    }
-
-    /* HERO BANNER CINEMATOGRÁFICO NA TV */
     body.is-tv .hero-banner {
-      height: 56vh !important;
-      min-height: 400px !important;
-      max-height: 540px !important;
-      margin-top: 0 !important;
-      margin-bottom: 6px !important;
-      background-position: center 25% !important;
-    }
-
-    body.is-tv .hero-backdrop-gradient {
-      background: linear-gradient(to top, #06080d 6%, rgba(6, 8, 13, 0.75) 45%, rgba(6, 8, 13, 0.2) 100%),
-                  linear-gradient(to right, rgba(6, 8, 13, 0.96) 24%, rgba(6, 8, 13, 0.6) 65%, transparent 100%) !important;
+      height: clamp(420px, 56vh, 620px);
+      margin-top: 0;
+      margin-bottom: 12px;
+      background-position: center 22%;
     }
 
     body.is-tv .hero-content {
-      left: 48px !important;
-      bottom: 20px !important;
-      max-width: 720px !important;
+      left: var(--tv-safe-x);
+      right: var(--tv-safe-x);
+      bottom: clamp(24px, 4vh, 44px);
+      max-width: 740px;
     }
 
     body.is-tv .hero-title {
-      font-size: 44px !important;
-      font-weight: 800 !important;
-      line-height: 1.15 !important;
-      margin-bottom: 10px !important;
-      text-shadow: 0 4px 20px rgba(0, 0, 0, 0.95) !important;
+      font-size: clamp(2.1rem, 3.1vw, 3.25rem);
+      font-weight: 800;
+      line-height: 1.08;
+      margin-bottom: 10px;
     }
 
     body.is-tv .hero-meta {
-      font-size: 15px !important;
-      gap: 12px !important;
-      margin-bottom: 12px !important;
+      font-size: 15px;
+      gap: 12px;
+      margin-bottom: 12px;
     }
 
     body.is-tv .hero-overview {
-      font-size: 15px !important;
-      line-height: 1.5 !important;
-      -webkit-line-clamp: 2 !important;
-      display: -webkit-box !important;
-      -webkit-box-orient: vertical !important;
-      overflow: hidden !important;
-      margin-bottom: 18px !important;
-      color: #cbd5e1 !important;
-    }
-
-    body.is-tv .hero-buttons {
-      display: flex !important;
-      gap: 14px !important;
-    }
-
-    body.is-tv .btn-hero-play {
-      padding: 12px 28px !important;
-      font-size: 17px !important;
-      font-weight: 700 !important;
-      border-radius: 999px !important;
-      background: var(--primary) !important;
-      color: #fff !important;
-      border: 2px solid transparent !important;
-      transition: all 0.12s ease-out !important;
-      display: inline-flex !important;
-      align-items: center !important;
-      gap: 10px !important;
-    }
-
-    body.is-tv .btn-hero-play.tv-focused {
-      transform: scale(1.08) !important;
-      border-color: #fff !important;
-      box-shadow: 0 0 30px rgba(229, 9, 20, 0.85) !important;
-      outline: none !important;
+      font-size: 16px;
+      line-height: 1.5;
+      margin-bottom: 20px;
     }
 
     body.is-tv .btn-hero-vlc {
       display: none !important;
     }
 
-    body.is-tv .btn-hero-info {
-      padding: 12px 24px !important;
-      font-size: 17px !important;
-      font-weight: 600 !important;
-      border-radius: 999px !important;
-      background: rgba(255, 255, 255, 0.14) !important;
-      color: #fff !important;
-      border: 2px solid transparent !important;
-      transition: all 0.12s ease-out !important;
-      display: inline-flex !important;
-      align-items: center !important;
-      gap: 8px !important;
-    }
-
-    body.is-tv .btn-hero-info.tv-focused {
-      transform: scale(1.08) !important;
-      background: rgba(255, 255, 255, 0.28) !important;
-      border-color: #fff !important;
-      box-shadow: 0 0 24px rgba(255, 255, 255, 0.35) !important;
-      outline: none !important;
-    }
-
-    /* CARROSÉIS E TRILHOS NA TV */
     body.is-tv .carousel-section {
-      margin-bottom: 20px !important;
-      padding: 0 48px !important;
+      margin-bottom: 24px;
+      padding: 0 var(--tv-safe-x);
     }
 
     body.is-tv .carousel-track {
-      gap: 18px !important;
-      padding: 14px 4px 22px 4px !important;
-      overflow-x: scroll !important;
-      overflow-y: hidden !important;
-      scroll-behavior: auto !important;
-      transform: translateZ(0);
-      will-change: scroll-position;
+      gap: 20px;
+      padding: 16px 6px 26px 6px;
+      overflow-x: scroll;
+      overflow-y: hidden;
+      scroll-behavior: auto;
     }
 
     body.is-tv .carousel-btn {
       display: none !important;
     }
 
-    /* CARTÃO DE FILME NA SMART TV */
+    /* CARTÃO DE FILME NA SMART TV (ESCALA FLUIDA POR RESOLUÇÃO) */
     body.is-tv .movie-card {
-      flex: 0 0 205px !important;
-      width: 205px !important;
-      aspect-ratio: 2 / 3 !important;
-      border-radius: 14px !important;
-      background: #0f141f !important;
-      border: 1px solid rgba(255, 255, 255, 0.08) !important;
-      box-shadow: none !important;
+      flex: 0 0 218px;
+      width: 218px;
+      aspect-ratio: 2 / 3;
+      border-radius: var(--radius-md);
+      background: var(--bg-surface);
       contain: layout paint;
       transform: translateZ(0);
-      transition: transform 0.1s cubic-bezier(0.2, 0, 0, 1), outline 0.1s ease-out !important;
+      transition: transform 150ms var(--ease-out), box-shadow 150ms var(--ease-out), outline-color 150ms var(--ease-out);
       cursor: pointer;
     }
 
-    body.is-tv .movie-card:hover {
-      transform: none !important;
-      box-shadow: none !important;
-    }
-
     body.is-tv .movie-card .card-hover-overlay {
-      display: none !important;
+      display: none;
     }
 
     body.is-tv .movie-card .card-btn-fav-floating {
-      display: none !important;
+      display: none;
     }
 
     body.is-tv .movie-card.tv-focused {
-      transform: scale(1.08) translateZ(0) !important;
-      outline: 4px solid var(--primary) !important;
-      outline-offset: 3px !important;
-      box-shadow: 0 16px 36px rgba(0, 0, 0, 0.95), 0 0 28px rgba(229, 9, 20, 0.75) !important;
-      z-index: 50 !important;
+      transform: scale(1.06) translateZ(0);
+      outline: 3px solid #ffffff;
+      outline-offset: 3px;
+      box-shadow: 0 20px 44px rgba(0, 0, 0, 0.9), 0 0 0 6px rgba(229, 9, 20, 0.55);
+      z-index: 50;
     }
 
     body.is-tv .movie-card.tv-focused .card-hover-overlay {
-      display: flex !important;
-      opacity: 1 !important;
-      transform: none !important;
-      background: linear-gradient(0deg, rgba(6, 8, 13, 0.96) 0%, rgba(6, 8, 13, 0.8) 65%, transparent 100%) !important;
-      padding: 10px 12px 14px 12px !important;
-      border-bottom-left-radius: 12px;
-      border-bottom-right-radius: 12px;
+      display: flex;
+      opacity: 1;
+      transform: none;
+      background: linear-gradient(0deg, rgba(8, 9, 12, 0.96) 0%, rgba(8, 9, 12, 0.78) 62%, transparent 100%);
+      padding: 14px 12px 14px 12px;
       pointer-events: none;
     }
 
     body.is-tv .movie-card.tv-focused .card-title {
-      font-size: 15px !important;
-      font-weight: 700 !important;
-      line-height: 1.25 !important;
-      color: #fff !important;
-      -webkit-line-clamp: 2 !important;
-      margin-bottom: 3px !important;
+      font-size: 15px;
+      font-weight: 700;
+      line-height: 1.25;
+      color: var(--text-main);
+      -webkit-line-clamp: 2;
+      margin-bottom: 4px;
     }
 
     body.is-tv .movie-card.tv-focused .card-subinfo {
-      font-size: 12px !important;
-      color: #94a3b8 !important;
+      font-size: 12px;
+      color: var(--text-secondary);
     }
 
     body.is-tv .movie-card.tv-focused .card-hover-hint {
-      display: none !important;
+      display: none;
     }
 
     /* MODAL DE DETALHES NA SMART TV */
     body.is-tv .series-modal-box {
-      max-width: 880px !important;
-      border-radius: 20px !important;
-      background: #0b0f17 !important;
-      border: 1px solid rgba(255, 255, 255, 0.12) !important;
-      box-shadow: 0 24px 70px rgba(0, 0, 0, 0.95) !important;
-      padding: 32px !important;
+      max-width: 920px;
+      border-radius: var(--radius-lg);
+      background: var(--bg-surface);
+      border: 1px solid var(--border-strong);
+      box-shadow: var(--shadow-lg);
+      padding: 32px;
     }
 
     body.is-tv .series-modal-close {
-      display: none !important;
+      display: none;
     }
 
     body.is-tv .series-modal-poster {
-      width: 200px !important;
-      border-radius: 12px !important;
+      width: 200px;
+      border-radius: var(--radius-md);
     }
 
     body.is-tv .series-modal-title {
-      font-size: 30px !important;
-      font-weight: 800 !important;
+      font-size: 30px;
+      font-weight: 800;
     }
 
     body.is-tv .movie-modal-actions {
-      display: flex !important;
-      gap: 12px !important;
-      margin-top: 20px !important;
+      display: flex;
+      gap: 12px;
+      margin-top: 20px;
     }
 
     body.is-tv .movie-modal-actions button {
-      padding: 12px 22px !important;
-      font-size: 15px !important;
-      font-weight: 700 !important;
-      border-radius: 999px !important;
-      border: 2px solid transparent !important;
-    }
-
-    body.is-tv .movie-modal-actions button.tv-focused {
-      transform: scale(1.06) !important;
-      border-color: #fff !important;
-      box-shadow: 0 0 24px rgba(229, 9, 20, 0.75) !important;
+      padding: 12px 24px;
+      font-size: 15px;
+      font-weight: 700;
+      border-radius: var(--radius-md);
     }
 
     .carousel-header {
@@ -5267,34 +5191,23 @@
       box-shadow: 0 0 20px rgba(229, 9, 20, 0.6);
     }
 
-    /* FOCO D-PAD PARA SMART TV / CONTROLE REMOTO */
+    /* FOCO D-PAD PARA SMART TV / CONTROLE REMOTO (ZERO LAYOUT SHIFT, GPU ONLY) */
     :focus-visible {
-      outline: 3px solid var(--primary) !important;
-      outline-offset: 3px !important;
+      outline: 2px solid #ffffff;
+      outline-offset: 2px;
     }
     .tv-focused {
-      border: 3.5px solid #ff1e27 !important;
-      outline: none !important;
-      transform: scale(1.06) translateY(-4px) !important;
+      outline: 3px solid #ffffff !important;
+      outline-offset: 3px !important;
+      transform: scale(1.045) translateZ(0) !important;
       z-index: 50 !important;
-      box-shadow: 0 0 0 3px rgba(255, 30, 39, 0.7), 0 0 32px rgba(229, 9, 20, 0.95), 0 14px 38px rgba(0, 0, 0, 0.95) !important;
-      animation: tvFocusGlow 1.6s infinite alternate ease-in-out !important;
-    }
-    @keyframes tvFocusGlow {
-      0% {
-        box-shadow: 0 0 0 2px rgba(229, 9, 20, 0.6), 0 0 22px rgba(229, 9, 20, 0.8), 0 12px 30px rgba(0, 0, 0, 0.9);
-        border-color: #e50914;
-      }
-      100% {
-        box-shadow: 0 0 0 4px rgba(255, 56, 72, 0.85), 0 0 40px rgba(244, 6, 18, 1), 0 16px 42px rgba(0, 0, 0, 1);
-        border-color: #ff4d5d;
-      }
+      box-shadow: 0 18px 36px rgba(0, 0, 0, 0.85), 0 0 0 6px rgba(229, 9, 20, 0.55) !important;
     }
     .movie-card.tv-focused .card-hover-overlay {
       opacity: 1 !important;
     }
     .movie-card.tv-focused .card-poster {
-      transform: scale(1.06) !important;
+      transform: scale(1.05) !important;
     }
 
     /* OSD (ON-SCREEN DISPLAY) DO PLAYER */
@@ -6273,20 +6186,19 @@
 
     /* TELA DE ONBOARDING / BOAS-VINDAS (CATÁLOGO VAZIO) */
     .onboarding-container {
-      max-width: 1050px;
-      margin: 40px auto 80px;
-      padding: 0 20px;
-      animation: fadeIn 0.4s ease-out;
+      max-width: 1080px;
+      margin: 32px auto 72px;
+      padding: 0 24px;
     }
 
     .onboarding-hero {
       text-align: center;
-      padding: 48px 24px 36px;
-      background: linear-gradient(180deg, rgba(229, 9, 20, 0.12) 0%, rgba(19, 23, 34, 0.6) 100%);
-      border: 1px solid rgba(229, 9, 20, 0.25);
+      padding: 40px 28px 34px;
+      background: var(--bg-surface);
+      border: 1px solid var(--border);
       border-radius: var(--radius-lg);
-      margin-bottom: 32px;
-      box-shadow: 0 20px 40px -10px rgba(0, 0, 0, 0.6);
+      margin-bottom: 24px;
+      box-shadow: var(--shadow-sm);
       position: relative;
       overflow: hidden;
     }
@@ -6295,92 +6207,93 @@
       display: inline-flex;
       align-items: center;
       gap: 6px;
-      padding: 5px 14px;
+      padding: 4px 12px;
       border-radius: 999px;
-      background: rgba(229, 9, 20, 0.2);
-      border: 1px solid rgba(229, 9, 20, 0.4);
-      color: #ff4d4d;
-      font-size: 0.8rem;
-      font-weight: 700;
-      letter-spacing: 0.5px;
-      text-transform: uppercase;
-      margin-bottom: 16px;
+      background: rgba(255, 255, 255, 0.06);
+      border: 1px solid var(--border-strong);
+      color: var(--text-secondary);
+      font-size: 12px;
+      font-weight: 600;
+      letter-spacing: 0.01em;
+      margin-bottom: 14px;
     }
 
     .onboarding-title {
-      font-size: 2.2rem;
+      font-size: clamp(1.65rem, 2.6vw, 2.25rem);
       font-weight: 800;
       color: var(--text-main);
-      margin-bottom: 12px;
-      line-height: 1.2;
+      margin-bottom: 10px;
+      line-height: 1.15;
     }
 
     .onboarding-subtitle {
-      font-size: 1.05rem;
-      color: var(--text-muted);
-      max-width: 650px;
+      font-size: 15px;
+      color: var(--text-secondary);
+      max-width: 62ch;
       margin: 0 auto;
-      line-height: 1.6;
+      line-height: 1.55;
     }
 
     .onboarding-steps {
       display: grid;
       grid-template-columns: repeat(auto-fit, minmax(280px, 1fr));
-      gap: 20px;
-      margin-bottom: 36px;
+      gap: 18px;
+      margin-bottom: 32px;
     }
 
     .onboarding-card {
-      background: var(--bg-card);
+      background: var(--bg-surface);
       border: 1px solid var(--border);
-      border-radius: var(--radius-md);
+      border-radius: var(--radius-lg);
       padding: 24px;
       display: flex;
       flex-direction: column;
       gap: 12px;
-      transition: transform 0.2s, border-color 0.2s;
+      transition: border-color 160ms var(--ease-out);
     }
 
-    .onboarding-card:hover {
-      transform: translateY(-3px);
-      border-color: rgba(255, 255, 255, 0.2);
+    @media (hover: hover) and (pointer: fine) {
+      .onboarding-card:hover {
+        border-color: var(--border-strong);
+      }
     }
 
     .onboarding-step-num {
       display: inline-flex;
       align-items: center;
       justify-content: center;
-      width: 36px;
-      height: 36px;
+      width: 34px;
+      height: 34px;
       border-radius: 10px;
-      background: var(--bg-surface);
-      border: 1px solid var(--border);
-      color: var(--primary);
-      font-weight: 800;
-      font-size: 1.1rem;
+      background: var(--bg-elevated);
+      border: 1px solid var(--border-strong);
+      color: var(--text-main);
+      font-weight: 700;
+      font-size: 15px;
+      font-variant-numeric: tabular-nums;
     }
 
     .onboarding-card h3 {
-      font-size: 1.15rem;
+      font-size: 17px;
       font-weight: 700;
       color: var(--text-main);
     }
 
     .onboarding-card p {
-      font-size: 0.9rem;
-      color: var(--text-muted);
+      font-size: 14px;
+      color: var(--text-secondary);
       line-height: 1.5;
     }
 
     .onboarding-code {
-      background: #06070a;
-      border: 1px solid rgba(255, 255, 255, 0.08);
-      border-radius: 6px;
+      background: var(--bg-canvas);
+      border: 1px solid var(--border);
+      border-radius: 8px;
       padding: 10px 12px;
-      font-family: Consolas, monospace;
-      font-size: 0.82rem;
-      color: #e2e8f0;
-      line-height: 1.5;
+      font-family: ui-monospace, Consolas, monospace;
+      font-size: 12.5px;
+      color: var(--text-main);
+      line-height: 1.55;
     }
 
     .onboarding-optional-grid {
@@ -6390,18 +6303,26 @@
     }
 
     .optional-feature-card {
-      background: rgba(19, 23, 34, 0.5);
+      background: var(--bg-surface);
       border: 1px solid var(--border);
-      border-radius: var(--radius-md);
-      padding: 18px 20px;
+      border-radius: var(--radius-lg);
+      padding: 20px;
       display: flex;
       gap: 14px;
       align-items: flex-start;
     }
 
     .optional-icon {
-      font-size: 1.6rem;
-      line-height: 1;
+      width: 36px;
+      height: 36px;
+      border-radius: 10px;
+      background: var(--bg-elevated);
+      border: 1px solid var(--border);
+      color: var(--text-secondary);
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      flex-shrink: 0;
     }
 
     .optional-content h4 {
@@ -6932,123 +6853,1336 @@
       opacity: 1;
     }
 
-    /* DESLOCA O CONTEÚDO PRINCIPAL PARA NÃO COLIDIR COM A SIDEBAR */
+    /* ========================================================================= */
+    /* 🎬 CINELOCAL DESIGN SYSTEM v3 — OBSIDIAN CINEMA & 10-FOOT TV ARCHITECTURE */
+    /* ========================================================================= */
+
+    ::selection {
+      background: rgba(229, 9, 20, 0.35);
+      color: #ffffff;
+    }
+
+    html {
+      background: var(--bg-canvas);
+      scrollbar-width: thin;
+      scrollbar-color: rgba(255, 255, 255, 0.16) transparent;
+    }
+
+    ::-webkit-scrollbar {
+      width: 8px;
+      height: 8px;
+    }
+    ::-webkit-scrollbar-track {
+      background: transparent;
+    }
+    ::-webkit-scrollbar-thumb {
+      background: rgba(255, 255, 255, 0.14);
+      border-radius: 999px;
+    }
+    ::-webkit-scrollbar-thumb:hover {
+      background: rgba(255, 255, 255, 0.28);
+    }
+
+    body {
+      background-color: var(--bg-canvas);
+      color: var(--text-main);
+      font-family: var(--font-family);
+      line-height: 1.5;
+      letter-spacing: 0;
+    }
+
+    h1, h2, h3, .hero-title, .detail-title, .settings-title, .sidebar-brand-title, .carousel-title {
+      font-family: var(--font-display);
+      text-wrap: balance;
+    }
+
+    .carousel-count,
+    .time-display,
+    .detail-badge-rating,
+    .detail-meta-item,
+    .settings-field-value,
+    .livetv-rail-count-badge,
+    .search-result-count {
+      font-variant-numeric: tabular-nums;
+    }
+
+    /* Header antigo ocultado: substituido por Cinema Rail (Desktop/TV) e Mobile Top/Bottom Bar */
+    body header {
+      display: none !important;
+    }
+
+    /* Deslocamento lateral limpo para Cinema Rail (inclui #searchView) */
     #homeView,
     #moviesView,
     #seriesView,
     #liveTvView,
+    #searchView,
     #mediaDetailView,
     #settingsView {
-      padding-left: 88px !important;
+      padding-left: var(--sidebar-w);
       box-sizing: border-box;
+      width: 100%;
     }
 
-    /* VIGNETTE PERFEITA DO HERO BANNER (ZERO BORDAS VISÍVEIS) */
+    /* ========================================================================= */
+    /* 🍿 CINEMA RAIL (SIDEBAR RETRÁTIL DESKTOP & SMART TV)                      */
+    /* ========================================================================= */
+    .netflix-sidebar {
+      width: var(--sidebar-w);
+      background: var(--bg-glass);
+      border-right: 1px solid var(--border);
+      padding: 20px 12px;
+      transition: width 240ms var(--ease-drawer), box-shadow 240ms var(--ease-out), background-color 200ms var(--ease-out);
+    }
+
+    .netflix-sidebar.expanded,
+    .netflix-sidebar:focus-within {
+      width: 256px;
+      background: #0c0e14;
+      box-shadow: 24px 0 48px rgba(0, 0, 0, 0.85);
+    }
+
+    @media (hover: hover) and (pointer: fine) {
+      .netflix-sidebar:hover {
+        width: 256px;
+        background: #0c0e14;
+        box-shadow: 24px 0 48px rgba(0, 0, 0, 0.85);
+      }
+    }
+
+    .sidebar-brand {
+      gap: 12px;
+      padding: 6px;
+      border-radius: 12px;
+      outline: none;
+      transition: background-color 160ms var(--ease-out), transform 160ms var(--ease-out);
+    }
+
+    .sidebar-brand-icon {
+      width: 44px;
+      height: 44px;
+      min-width: 44px;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      border-radius: 12px;
+      background: rgba(229, 9, 20, 0.14);
+      border: 1px solid rgba(229, 9, 20, 0.35);
+    }
+
+    .sidebar-brand-title {
+      font-size: 20px;
+      font-weight: 800;
+      letter-spacing: -0.02em;
+    }
+
+    .sidebar-nav {
+      gap: 6px;
+      margin: 16px 0;
+    }
+
+    .sidebar-item {
+      gap: 14px;
+      padding: 4px;
+      border-radius: 12px;
+      border: none;
+      color: var(--text-secondary);
+      font-size: 14px;
+      font-weight: 600;
+      min-height: 48px;
+      transition: background-color 160ms var(--ease-out), color 160ms var(--ease-out), transform 160ms var(--ease-out);
+    }
+
+    .sidebar-item:active {
+      transform: scale(0.97);
+    }
+
+    .sidebar-icon-box {
+      width: 44px;
+      height: 44px;
+      min-width: 44px;
+      border-radius: 10px;
+      background: transparent;
+      color: var(--text-secondary);
+      transition: background-color 160ms var(--ease-out), color 160ms var(--ease-out);
+    }
+
+    .sidebar-icon {
+      width: 20px;
+      height: 20px;
+      min-width: 20px;
+      stroke-width: 1.85;
+    }
+
+    @media (hover: hover) and (pointer: fine) {
+      .sidebar-item:hover {
+        background: rgba(255, 255, 255, 0.07) !important;
+        color: var(--text-main) !important;
+        transform: none;
+        box-shadow: none;
+      }
+      .sidebar-item:hover .sidebar-icon-box {
+        background: rgba(255, 255, 255, 0.08) !important;
+        color: var(--text-main) !important;
+        transform: none;
+      }
+    }
+
+    .sidebar-item.tv-focused {
+      background: rgba(255, 255, 255, 0.12) !important;
+      color: #ffffff !important;
+      transform: scale(1.02) !important;
+      box-shadow: 0 8px 24px rgba(0, 0, 0, 0.55) !important;
+    }
+
+    .sidebar-item.tv-focused .sidebar-icon-box {
+      background: var(--primary) !important;
+      color: #ffffff !important;
+      transform: none;
+    }
+
+    .sidebar-item.active {
+      color: #ffffff !important;
+      background: rgba(255, 255, 255, 0.07) !important;
+      border: none !important;
+    }
+
+    .sidebar-item.active::before {
+      left: 0;
+      width: 3px;
+      height: 22px;
+      border-radius: 999px;
+      background: var(--primary);
+      box-shadow: none;
+    }
+
+    .sidebar-item.active .sidebar-icon-box {
+      background: rgba(229, 9, 20, 0.16) !important;
+      color: #ffffff !important;
+      border: 1px solid rgba(229, 9, 20, 0.35) !important;
+      box-shadow: none;
+    }
+
+    .sidebar-item.active .sidebar-icon {
+      filter: none;
+    }
+
+    .sidebar-profile-sub {
+      font-size: 11px;
+      color: var(--text-muted);
+      opacity: 0;
+      transition: opacity 180ms var(--ease-out);
+    }
+
+    .netflix-sidebar.expanded .sidebar-profile-sub,
+    .netflix-sidebar:focus-within .sidebar-profile-sub {
+      opacity: 1;
+    }
+    @media (hover: hover) and (pointer: fine) {
+      .netflix-sidebar:hover .sidebar-profile-sub {
+        opacity: 1;
+      }
+    }
+
+    /* ========================================================================= */
+    /* 📱 BARRA SUPERIOR & NAVEGAÇÃO INFERIOR MOBILE (<= 900px)                  */
+    /* ========================================================================= */
+    .mobile-top-bar {
+      display: none;
+    }
+    .mobile-bottom-nav {
+      display: none;
+    }
+
+    /* ========================================================================= */
+    /* 🎥 HERO BANNER CINEMATOGRÁFICO (MÁSCARA MULTI-PARADA SUAVE)               */
+    /* ========================================================================= */
     .hero-banner {
-      width: 100% !important;
-      height: 65vh !important;
-      min-height: 460px !important;
-      max-height: 680px !important;
-      background-size: cover !important;
-      background-position: center 25% !important;
-      position: relative !important;
-      overflow: hidden !important;
-      margin-bottom: 12px !important;
+      width: 100%;
+      height: clamp(460px, 66vh, 720px);
+      background-size: cover;
+      background-position: center 22%;
+      position: relative;
+      overflow: hidden;
+      margin-bottom: 16px;
+      transition: background-image 600ms var(--ease-out);
     }
 
     .hero-backdrop-gradient {
-      position: absolute !important;
-      inset: -2px !important;
-      background: 
-        radial-gradient(circle at 75% 30%, transparent 15%, #06080d 90%),
-        linear-gradient(to top, #06080d 8%, rgba(6, 8, 13, 0.85) 45%, rgba(6, 8, 13, 0.25) 85%, transparent 100%),
-        linear-gradient(to right, #06080d 24%, rgba(6, 8, 13, 0.75) 60%, transparent 100%),
-        linear-gradient(to bottom, #06080d 0%, transparent 20%) !important;
-      pointer-events: none !important;
-      z-index: 1 !important;
+      position: absolute;
+      inset: -2px;
+      background:
+        linear-gradient(to top, var(--bg-canvas) 0%, rgba(8, 9, 12, 0.88) 24%, rgba(8, 9, 12, 0.45) 54%, rgba(8, 9, 12, 0.14) 84%, transparent 100%),
+        linear-gradient(to right, var(--bg-canvas) 0%, rgba(8, 9, 12, 0.84) 28%, rgba(8, 9, 12, 0.42) 56%, transparent 86%),
+        linear-gradient(to bottom, rgba(8, 9, 12, 0.65) 0%, transparent 18%);
+      pointer-events: none;
+      z-index: 1;
     }
 
-    /* PÁGINA DEDICADA DE CONFIGURAÇÕES */
-    .settings-header {
-      margin-bottom: 36px;
+    .hero-content {
+      position: absolute;
+      bottom: clamp(28px, 4.5vh, 52px);
+      left: clamp(24px, 4vw, 56px);
+      right: clamp(24px, 4vw, 56px);
+      max-width: 660px;
+      z-index: 2;
+      animation: none;
     }
 
-    .settings-title {
-      font-size: 38px;
+    .hero-badge-tag {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      font-size: 12px;
+      font-weight: 600;
+      letter-spacing: 0.02em;
+      text-transform: none;
+      background: rgba(255, 255, 255, 0.12);
+      border: 1px solid rgba(255, 255, 255, 0.16);
+      color: var(--text-main);
+      padding: 4px 10px;
+      border-radius: 6px;
+      margin-bottom: 12px;
+      box-shadow: none;
+    }
+
+    .hero-title {
+      font-size: clamp(1.85rem, 3.2vw, 3.25rem);
       font-weight: 800;
-      letter-spacing: -0.5px;
-      color: #fff;
+      line-height: 1.08;
+      letter-spacing: -0.025em;
+      margin-bottom: 10px;
+      color: #ffffff;
+      text-shadow: 0 2px 20px rgba(0, 0, 0, 0.75);
+    }
+
+    .hero-meta {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      flex-wrap: wrap;
+      font-size: 14px;
+      font-weight: 500;
+      color: var(--text-secondary);
+      margin-bottom: 12px;
+    }
+
+    .hero-meta .badge-res {
+      background: rgba(255, 255, 255, 0.12);
+      border: 1px solid var(--border);
+      color: var(--text-main);
+      padding: 2px 8px;
+      border-radius: 6px;
+      font-size: 12px;
+      font-weight: 600;
+    }
+
+    .hero-overview {
+      font-size: 15px;
+      line-height: 1.55;
+      color: var(--text-secondary);
+      margin-bottom: 22px;
+      max-width: 60ch;
+      text-shadow: 0 1px 8px rgba(0, 0, 0, 0.7);
+    }
+
+    .hero-buttons {
+      display: flex;
+      align-items: center;
+      gap: 12px;
+      flex-wrap: wrap;
+    }
+
+    .btn-hero-play,
+    .btn-hero-info,
+    .btn-hero-vlc {
+      min-height: 46px;
+      padding: 12px 24px;
+      border-radius: var(--radius-md);
+      font-size: 15px;
+      font-weight: 700;
+      white-space: nowrap;
+      cursor: pointer;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 8px;
+      transition: transform 160ms var(--ease-out), background-color 160ms var(--ease-out), border-color 160ms var(--ease-out), box-shadow 160ms var(--ease-out);
+    }
+
+    .btn-hero-play {
+      background: var(--text-main);
+      color: #08090c;
+      border: 1px solid transparent;
+      box-shadow: 0 8px 24px rgba(0, 0, 0, 0.45);
+    }
+
+    .btn-hero-info {
+      background: rgba(255, 255, 255, 0.1);
+      border: 1px solid var(--border-strong);
+      color: var(--text-main);
+    }
+
+    .btn-hero-vlc {
+      background: rgba(249, 115, 22, 0.14);
+      border: 1px solid rgba(249, 115, 22, 0.42);
+      color: #fdba74;
+    }
+
+    .btn-hero-play:active,
+    .btn-hero-info:active,
+    .btn-hero-vlc:active {
+      transform: scale(0.97);
+    }
+
+    @media (hover: hover) and (pointer: fine) {
+      .btn-hero-play:hover {
+        background: #ffffff;
+        transform: translateY(-1px);
+      }
+      .btn-hero-info:hover {
+        background: rgba(255, 255, 255, 0.18);
+      }
+      .btn-hero-vlc:hover {
+        background: rgba(249, 115, 22, 0.24);
+        color: #ffffff;
+      }
+    }
+
+    body.is-tv .btn-hero-play {
+      background: var(--primary);
+      color: #ffffff;
+      padding: 14px 30px;
+      font-size: 17px;
+      border-radius: 12px;
+    }
+
+    body.is-tv .btn-hero-info {
+      padding: 14px 26px;
+      font-size: 17px;
+      border-radius: 12px;
+      background: rgba(255, 255, 255, 0.12);
+    }
+
+    /* ========================================================================= */
+    /* 🎞️ CARROSSÉIS & POSTERS (PRECISÃO ÓPTICA + ZERO POLUIÇÃO)                 */
+    /* ========================================================================= */
+    .carousel-section {
+      padding: 0 clamp(24px, 4vw, 56px);
+      margin-bottom: 32px;
+    }
+
+    .carousel-header {
+      margin-bottom: 12px;
+    }
+
+    .carousel-title {
+      font-size: clamp(1.1rem, 1.4vw, 1.375rem);
+      font-weight: 700;
+      letter-spacing: -0.015em;
+      color: var(--text-main);
+    }
+
+    .carousel-count {
+      font-size: 13px;
+      font-weight: 500;
+      color: var(--text-muted);
+    }
+
+    .carousel-track {
+      gap: 16px;
+      padding: 16px 8px 24px 8px;
+      margin-top: -8px;
+      margin-bottom: -12px;
+    }
+
+    .carousel-btn {
+      width: 42px;
+      height: 68px;
+      border-radius: var(--radius-md);
+      background: rgba(14, 16, 22, 0.88);
+      border: 1px solid var(--border-strong);
+      transition: opacity 180ms var(--ease-out), background-color 160ms var(--ease-out), transform 160ms var(--ease-out);
+    }
+
+    .carousel-btn.left { left: 4px; }
+    .carousel-btn.right { right: 4px; }
+
+    .movie-card {
+      flex: 0 0 212px;
+      width: 212px;
+      border-radius: var(--radius-md);
+      background: var(--bg-surface);
+      border: none;
+      outline: 1px solid rgba(255, 255, 255, 0.09);
+      outline-offset: -1px;
+      box-shadow: 0 8px 20px rgba(0, 0, 0, 0.45);
+      transition: transform 200ms var(--ease-out), box-shadow 200ms var(--ease-out), outline-color 200ms var(--ease-out);
+    }
+
+    .movie-card:active {
+      transform: scale(0.97);
+    }
+
+    @media (hover: hover) and (pointer: fine) {
+      .movie-card:hover {
+        transform: translateY(-4px) scale(1.025);
+        outline: 1px solid rgba(255, 255, 255, 0.28);
+        outline-offset: -1px;
+        box-shadow: 0 20px 36px rgba(0, 0, 0, 0.78);
+        z-index: 12;
+      }
+      .movie-card:hover .card-poster {
+        transform: scale(1.04);
+      }
+      .movie-card:hover .card-hover-overlay {
+        opacity: 1;
+      }
+    }
+
+    @media (hover: none) {
+      .movie-card:hover {
+        transform: none;
+        box-shadow: 0 8px 20px rgba(0, 0, 0, 0.45);
+      }
+    }
+
+    .card-badge {
+      background: rgba(12, 14, 20, 0.84);
+      border: 1px solid rgba(255, 255, 255, 0.14);
+      color: var(--text-main);
+      font-size: 10px;
+      font-weight: 700;
+      letter-spacing: 0.04em;
+      padding: 3px 7px;
+      border-radius: 6px;
+      box-shadow: 0 2px 8px rgba(0, 0, 0, 0.5);
+    }
+
+    .badge-4k {
+      background: rgba(234, 179, 8, 0.92);
+      border-color: rgba(250, 204, 21, 0.6);
+      color: #08090c;
+    }
+
+    .badge-1080p {
+      background: rgba(17, 19, 24, 0.86);
+      color: #e2e8f0;
+    }
+
+    .badge-series {
+      background: rgba(229, 9, 20, 0.9);
+      border-color: rgba(255, 255, 255, 0.18);
+      color: #ffffff;
+    }
+
+    .badge-tag {
+      background: rgba(12, 14, 20, 0.86);
+      border: 1px solid rgba(255, 255, 255, 0.14);
+      color: var(--text-main);
+      font-size: 10px;
+      font-weight: 700;
+      padding: 3px 6px;
+      border-radius: 5px;
+    }
+
+    .badge-dual,
+    .badge-dub,
+    .badge-leg {
+      background: rgba(12, 14, 20, 0.86);
+      border-color: rgba(255, 255, 255, 0.16);
+      color: var(--text-secondary);
+    }
+
+    .badge-sub {
+      background: rgba(234, 179, 8, 0.92);
+      border-color: rgba(250, 204, 21, 0.6);
+      color: #08090c;
+    }
+
+    .card-hover-overlay {
+      background: linear-gradient(to top, rgba(8, 9, 12, 0.96) 0%, rgba(8, 9, 12, 0.78) 48%, transparent 100%);
+      transition: opacity 180ms var(--ease-out);
+      padding: 16px 12px 34px 12px;
+    }
+
+    .card-title {
+      font-size: 14px;
+      font-weight: 700;
+      line-height: 1.25;
+      color: var(--text-main);
+    }
+
+    .card-subinfo {
+      font-size: 12px;
+      font-weight: 500;
+      color: var(--text-secondary);
+    }
+
+    .card-hover-hint {
+      font-size: 11px;
+      font-weight: 600;
+      text-transform: none;
+      letter-spacing: 0.01em;
+      color: var(--text-main);
+    }
+
+    /* ========================================================================= */
+    /* 📂 VIEWS DE CATÁLOGO, BUSCA, TV AO VIVO, DETALHES & CONFIGURAÇÕES         */
+    /* ========================================================================= */
+    .view-container {
+      max-width: 1760px;
+      margin: 0 auto;
+      padding: 28px clamp(24px, 4vw, 56px) 64px;
+    }
+
+    .view-title-group h2,
+    .settings-title {
+      font-size: clamp(1.5rem, 2.2vw, 2.25rem);
+      font-weight: 800;
+      letter-spacing: -0.02em;
+      color: var(--text-main);
+    }
+
+    .view-title-group p,
+    .settings-sub {
+      font-size: 15px;
+      color: var(--text-secondary);
+      line-height: 1.5;
+    }
+
+    .grid-layout {
+      display: grid;
+      grid-template-columns: repeat(auto-fill, minmax(196px, 1fr));
+      gap: 20px;
+    }
+
+    .grid-layout .movie-card {
+      width: 100%;
+      flex: initial;
+    }
+
+    .chip,
+    .search-chip,
+    .filter-select {
+      min-height: 40px;
+      padding: 8px 16px;
+      border-radius: 999px;
+      background: var(--bg-surface);
+      border: 1px solid var(--border);
+      color: var(--text-secondary);
+      font-size: 13.5px;
+      font-weight: 600;
+      transition: background-color 150ms var(--ease-out), border-color 150ms var(--ease-out), color 150ms var(--ease-out), transform 150ms var(--ease-out);
+    }
+
+    .chip:active,
+    .search-chip:active {
+      transform: scale(0.97);
+    }
+
+    .chip.active,
+    .search-chip.active {
+      background: var(--text-main);
+      border-color: var(--text-main);
+      color: #08090c;
+      box-shadow: none;
+    }
+
+    body.is-tv .chip.active,
+    body.is-tv .search-chip.active {
+      background: var(--primary);
+      border-color: var(--primary);
+      color: #ffffff;
+    }
+
+    /* Página de Detalhes */
+    .detail-view-container {
+      background: var(--bg-canvas);
+      padding-bottom: 72px;
+    }
+
+    .detail-hero-stage {
+      height: clamp(460px, 74vh, 780px);
+      padding: 36px clamp(24px, 4vw, 56px) 44px;
+      background: var(--bg-canvas);
+    }
+
+    .detail-top-nav {
+      top: 28px;
+      left: clamp(24px, 4vw, 56px);
+      right: clamp(24px, 4vw, 56px);
+    }
+
+    .btn-detail-back {
+      min-height: 44px;
+      padding: 10px 18px;
+      border-radius: 999px;
+      background: rgba(17, 19, 24, 0.8);
+      border: 1px solid var(--border-strong);
+      font-size: 14px;
+      font-weight: 600;
+    }
+
+    .detail-meta-pill-tag {
+      color: var(--text-secondary);
+      font-size: 12px;
+      font-weight: 600;
+      letter-spacing: 0.04em;
+    }
+
+    .detail-title {
+      font-size: clamp(1.9rem, 3.6vw, 3.25rem);
+      font-weight: 800;
+      line-height: 1.08;
+      letter-spacing: -0.025em;
+    }
+
+    .detail-overview {
+      font-size: 15.5px;
+      line-height: 1.6;
+      color: var(--text-secondary);
+      max-width: 65ch;
+    }
+
+    .btn-detail-play,
+    .btn-detail-resume,
+    .btn-detail-secondary {
+      min-height: 48px;
+      border-radius: var(--radius-md);
+      font-size: 15px;
+      font-weight: 700;
+      padding: 12px 24px;
+      transition: transform 160ms var(--ease-out), background-color 160ms var(--ease-out), border-color 160ms var(--ease-out), box-shadow 160ms var(--ease-out);
+    }
+
+    .btn-detail-play:active,
+    .btn-detail-resume:active,
+    .btn-detail-secondary:active {
+      transform: scale(0.97);
+    }
+
+    .detail-body-container {
+      max-width: 1520px;
+      padding: 32px clamp(24px, 4vw, 56px) 72px;
+    }
+
+    .detail-info-card {
+      background: var(--bg-surface);
+      border: 1px solid var(--border);
+      border-radius: var(--radius-lg);
+      padding: 24px;
+    }
+
+    .spec-item-box {
+      background: var(--bg-elevated);
+      border: 1px solid var(--border);
+      border-radius: 10px;
+    }
+
+    /* Busca */
+    .search-view-container {
+      padding: 32px clamp(24px, 4vw, 56px) 72px;
+      max-width: 1760px;
+    }
+
+    .main-search-input {
+      background: var(--bg-surface);
+      border: 1px solid var(--border-strong);
+      border-radius: 14px;
+      font-size: 17px;
+      font-weight: 500;
+      min-height: 56px;
+      padding: 14px 54px 14px 54px;
+      transition: border-color 160ms var(--ease-out), background-color 160ms var(--ease-out), box-shadow 160ms var(--ease-out);
+    }
+
+    .main-search-input:focus,
+    .main-search-input.tv-focused {
+      background: var(--bg-elevated);
+      border-color: #ffffff;
+      box-shadow: 0 0 0 4px rgba(229, 9, 20, 0.3);
+    }
+
+    /* TV ao Vivo */
+    .livetv-view-wrapper {
+      padding: 24px clamp(20px, 3vw, 48px) 64px;
+    }
+
+    .livetv-category-rail {
+      background: var(--bg-surface);
+      border: 1px solid var(--border);
+      border-radius: var(--radius-lg);
+      box-shadow: var(--shadow-sm);
+    }
+
+    .livetv-rail-item {
+      min-height: 44px;
+      border-radius: 10px;
+      border: 1px solid transparent;
+      color: var(--text-secondary);
+      transition: background-color 150ms var(--ease-out), color 150ms var(--ease-out), transform 150ms var(--ease-out);
+    }
+
+    .livetv-rail-item.active {
+      background: var(--primary);
+      border-color: transparent;
+      color: #ffffff;
+      box-shadow: none;
+    }
+
+    .livetv-card {
+      background: var(--bg-surface);
+      border: 1px solid var(--border);
+      border-radius: 14px;
+      transition: transform 160ms var(--ease-out), border-color 160ms var(--ease-out), background-color 160ms var(--ease-out);
+    }
+
+    .livetv-card:active {
+      transform: scale(0.98);
+    }
+
+    /* Configurações */
+    .settings-view-container {
+      padding: 32px clamp(24px, 4vw, 56px) 72px;
+      max-width: 1640px;
+    }
+
+    .settings-header {
+      margin-bottom: 28px;
+    }
+
+    .settings-dashboard-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fill, minmax(340px, 1fr));
+      gap: 20px;
+    }
+
+    .settings-panel {
+      background: var(--bg-surface);
+      border: 1px solid var(--border);
+      border-radius: var(--radius-lg);
+      padding: 24px;
+      min-height: 230px;
+      transition: border-color 160ms var(--ease-out), background-color 160ms var(--ease-out);
+    }
+
+    @media (hover: hover) and (pointer: fine) {
+      .settings-panel:hover {
+        transform: none;
+        border-color: var(--border-strong);
+      }
+    }
+
+    .settings-panel-title {
+      font-family: var(--font-display);
+      font-size: 17px;
+      font-weight: 700;
+      color: var(--text-main);
+      gap: 10px;
+    }
+
+    .settings-panel-title svg {
+      color: var(--text-secondary);
+      flex-shrink: 0;
+    }
+
+    .settings-seg-label {
+      text-transform: none;
+      letter-spacing: 0;
+      font-size: 13px;
+      font-weight: 600;
+      color: var(--text-secondary);
       margin-bottom: 8px;
     }
 
-    .settings-sub {
-      font-size: 16px;
-      color: #94a3b8;
-      max-width: 800px;
-      line-height: 1.5;
+    .settings-seg-btn {
+      min-height: 40px;
+      padding: 8px 14px;
+      border-radius: 10px;
+      background: var(--bg-elevated);
+      border: 1px solid var(--border);
+      color: var(--text-secondary);
+      font-size: 13px;
+      font-weight: 600;
+      transition: background-color 150ms var(--ease-out), color 150ms var(--ease-out), transform 150ms var(--ease-out);
     }
 
-    .settings-grid {
-      display: grid;
-      grid-template-columns: repeat(auto-fill, minmax(320px, 1fr));
-      gap: 22px;
-      max-width: 1300px;
+    .settings-seg-btn:active {
+      transform: scale(0.97);
     }
 
-    .settings-card {
-      background: #0d121c;
-      border: 1px solid rgba(255, 255, 255, 0.08);
-      border-radius: 18px;
-      padding: 26px;
-      cursor: pointer;
-      transition: all 0.15s ease-out;
+    .settings-seg-btn.active {
+      background: var(--primary);
+      border-color: var(--primary);
+      color: #ffffff;
+      box-shadow: none;
+    }
+
+    .settings-btn-primary {
+      min-height: 44px;
+      background: var(--bg-elevated);
+      border: 1px solid var(--border-strong);
+      border-radius: 10px;
+      font-size: 13.5px;
+      font-weight: 600;
+      color: var(--text-main);
+      transition: background-color 150ms var(--ease-out), border-color 150ms var(--ease-out), transform 150ms var(--ease-out);
+    }
+
+    .settings-btn-primary:active {
+      transform: scale(0.98);
+    }
+
+    @media (hover: hover) and (pointer: fine) {
+      .settings-btn-primary:hover {
+        background: rgba(255, 255, 255, 0.14);
+        border-color: rgba(255, 255, 255, 0.28);
+        box-shadow: none;
+        transform: none;
+      }
+    }
+
+    .settings-btn-primary.tv-focused {
+      background: var(--primary);
+      border-color: transparent;
+      transform: scale(1.02);
+    }
+
+    /* ========================================================================= */
+    /* 🎞️ MODAIS & PLAYER CINEMATOGRÁFICO                                        */
+    /* ========================================================================= */
+    .series-modal {
+      background: rgba(4, 5, 8, 0.84);
+      backdrop-filter: blur(12px);
+    }
+
+    .series-modal-box {
+      background: var(--bg-surface);
+      border: 1px solid var(--border-strong);
+      border-radius: var(--radius-lg);
+      box-shadow: var(--shadow-lg);
+      animation: modalScaleIn 240ms var(--ease-out);
+    }
+
+    @keyframes modalScaleIn {
+      from { transform: scale(0.96); opacity: 0; }
+      to { transform: scale(1); opacity: 1; }
+    }
+
+    .seek-bar-container {
+      height: 22px;
+      background: transparent;
       display: flex;
-      flex-direction: column;
-      outline: none;
+      align-items: center;
+      border-radius: 999px;
     }
 
-    .settings-card:hover,
-    .settings-card.tv-focused {
-      background: #131a28;
-      border-color: #fff;
-      outline: 3px solid var(--primary);
-      outline-offset: 3px;
-      transform: translateY(-4px) scale(1.02);
-      box-shadow: 0 16px 40px rgba(0, 0, 0, 0.8), 0 0 24px rgba(229, 9, 20, 0.5);
+    .seek-bar-track {
+      height: 5px;
+      background: rgba(255, 255, 255, 0.22);
+      border-radius: 999px;
+      transition: transform 150ms var(--ease-out);
     }
 
-    .settings-card-icon {
-      font-size: 36px;
-      margin-bottom: 16px;
+    .seek-bar-container:hover .seek-bar-track,
+    .seek-bar-container:focus-within .seek-bar-track {
+      transform: scaleY(1.5);
     }
 
-    .settings-card-title {
-      font-size: 20px;
-      font-weight: 700;
-      color: #fff;
-      margin-bottom: 10px;
+    .subtitle-text {
+      background: rgba(8, 9, 12, 0.72);
+      border: 1px solid rgba(255, 255, 255, 0.08);
+      border-radius: 8px;
+      text-shadow: 0 2px 6px rgba(0, 0, 0, 0.95);
     }
 
-    .settings-card-desc {
-      font-size: 14px;
-      color: #94a3b8;
-      line-height: 1.5;
-      margin-bottom: 20px;
-      flex: 1;
+    .tv-player-quick-rail {
+      background: rgba(17, 19, 24, 0.95);
+      border: 1px solid var(--border-strong);
+      border-radius: 20px;
+      padding: 22px 28px 18px;
     }
 
-    .settings-card-btn {
-      align-self: flex-start;
+    .tv-quick-rail-title {
       font-size: 13px;
       font-weight: 700;
-      color: var(--primary);
-      text-transform: uppercase;
-      letter-spacing: 0.8px;
+      letter-spacing: 0.02em;
+      text-transform: none;
+      color: var(--text-secondary);
     }
 
-    /* ESCONDE O HEADER SUPERIOR EM TELAS DE TV E DESKTOP QUANDO USANDO A SIDEBAR */
-    body header {
-      display: none !important;
+    .tv-quick-btn {
+      width: 124px;
+      height: 92px;
+      border-radius: 14px;
+      background: var(--bg-elevated);
+      border: 1px solid var(--border);
+      color: var(--text-secondary);
+      transition: transform 150ms var(--ease-out), background-color 150ms var(--ease-out), color 150ms var(--ease-out);
+    }
+
+    .tv-quick-btn.tv-focused {
+      background: var(--primary);
+      border-color: transparent;
+      color: #ffffff;
+      transform: scale(1.06);
+    }
+
+    /* ========================================================================= */
+    /* 📺 ESCALAS ADAPTATIVAS PARA SMART TV (720p / 1080p / 4K / SALA)           */
+    /* ========================================================================= */
+    @media (max-width: 1366px) {
+      body.is-tv .movie-card {
+        flex: 0 0 186px;
+        width: 186px;
+      }
+      body.is-tv .hero-banner {
+        height: 54vh;
+        min-height: 380px;
+      }
+    }
+
+    @media (min-width: 1800px) {
+      body.is-tv .movie-card {
+        flex: 0 0 236px;
+        width: 236px;
+      }
+      body.is-tv .grid-layout {
+        grid-template-columns: repeat(auto-fill, minmax(232px, 1fr));
+        gap: 24px;
+      }
+    }
+
+    @media (min-width: 2400px) {
+      :root {
+        --sidebar-w: 96px;
+        --tv-safe-x: 68px;
+      }
+      body.is-tv .movie-card {
+        flex: 0 0 282px;
+        width: 282px;
+      }
+      body.is-tv .carousel-title {
+        font-size: 26px;
+      }
+      body.is-tv .hero-title {
+        font-size: 56px;
+      }
+      body.is-tv .hero-overview {
+        font-size: 19px;
+      }
+    }
+
+    body.tv-scale-large .movie-card {
+      flex: 0 0 254px;
+      width: 254px;
+    }
+    body.tv-scale-large .carousel-title {
+      font-size: 23px;
+    }
+    body.tv-scale-large .hero-title {
+      font-size: clamp(2.4rem, 3.6vw, 3.6rem);
+    }
+    body.tv-scale-large .hero-overview {
+      font-size: 17px;
+    }
+    body.tv-scale-large .grid-layout {
+      grid-template-columns: repeat(auto-fill, minmax(244px, 1fr));
+      gap: 24px;
+    }
+
+    /* ========================================================================= */
+    /* 📱 RESPONSIVIDADE MOBILE & TABLET COMPACTO (<= 900px, FORA DO MODO TV)    */
+    /* ========================================================================= */
+    @media (max-width: 900px) {
+      body:not(.is-tv) .netflix-sidebar {
+        display: none !important;
+      }
+
+      body:not(.is-tv) #homeView,
+      body:not(.is-tv) #mediaDetailView {
+        padding-left: 0 !important;
+        padding-top: 56px !important;
+        padding-bottom: calc(80px + env(safe-area-inset-bottom)) !important;
+      }
+
+      body:not(.is-tv) #moviesView,
+      body:not(.is-tv) #seriesView,
+      body:not(.is-tv) #liveTvView,
+      body:not(.is-tv) #searchView,
+      body:not(.is-tv) #settingsView {
+        padding-left: 0 !important;
+        padding-top: 76px !important;
+        padding-bottom: calc(84px + env(safe-area-inset-bottom)) !important;
+      }
+
+      body:not(.is-tv) .tv-focus-beacon {
+        display: none !important;
+      }
+
+      body:not(.is-tv) .mobile-top-bar {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        position: fixed;
+        top: 0;
+        left: 0;
+        right: 0;
+        height: 56px;
+        padding: 0 16px;
+        padding-top: env(safe-area-inset-top);
+        background: rgba(8, 9, 12, 0.9);
+        backdrop-filter: blur(18px);
+        -webkit-backdrop-filter: blur(18px);
+        border-bottom: 1px solid var(--border);
+        z-index: 940;
+      }
+
+      .mobile-top-brand {
+        display: inline-flex;
+        align-items: center;
+        gap: 10px;
+        background: none;
+        border: none;
+        color: var(--text-main);
+        font-family: var(--font-display);
+        font-size: 18px;
+        font-weight: 800;
+        letter-spacing: -0.02em;
+        cursor: pointer;
+        padding: 4px 0;
+      }
+
+      .mobile-top-actions {
+        display: flex;
+        align-items: center;
+        gap: 8px;
+      }
+
+      .mobile-top-icon-btn {
+        width: 40px;
+        height: 40px;
+        border-radius: 10px;
+        background: rgba(255, 255, 255, 0.06);
+        border: 1px solid var(--border);
+        color: var(--text-main);
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        cursor: pointer;
+        transition: transform 140ms var(--ease-out), background-color 140ms var(--ease-out);
+      }
+
+      .mobile-top-icon-btn:active {
+        transform: scale(0.95);
+        background: rgba(255, 255, 255, 0.14);
+      }
+
+      body:not(.is-tv) .mobile-bottom-nav {
+        display: grid;
+        grid-template-columns: repeat(5, 1fr);
+        position: fixed;
+        bottom: 0;
+        left: 0;
+        right: 0;
+        background: rgba(11, 13, 18, 0.94);
+        backdrop-filter: blur(20px);
+        -webkit-backdrop-filter: blur(20px);
+        border-top: 1px solid var(--border);
+        padding: 6px 4px max(8px, env(safe-area-inset-bottom));
+        z-index: 940;
+      }
+
+      .mobile-bottom-btn {
+        display: flex;
+        flex-direction: column;
+        align-items: center;
+        justify-content: center;
+        gap: 3px;
+        min-height: 48px;
+        background: none;
+        border: none;
+        color: var(--text-muted);
+        font-size: 11px;
+        font-weight: 600;
+        cursor: pointer;
+        padding: 4px 2px;
+        border-radius: 10px;
+        transition: color 140ms var(--ease-out), transform 140ms var(--ease-out);
+      }
+
+      .mobile-bottom-btn:active {
+        transform: scale(0.94);
+      }
+
+      .mobile-bottom-btn.active {
+        color: var(--text-main);
+      }
+
+      .mobile-bottom-btn.active svg {
+        color: var(--primary);
+      }
+
+      body:not(.is-tv) .hero-banner {
+        height: clamp(380px, 60vh, 520px);
+        margin-bottom: 14px;
+      }
+
+      body:not(.is-tv) .hero-content {
+        left: 16px;
+        right: 16px;
+        bottom: 20px;
+      }
+
+      body:not(.is-tv) .hero-title {
+        font-size: 1.65rem;
+      }
+
+      body:not(.is-tv) .hero-overview {
+        font-size: 13.5px;
+        -webkit-line-clamp: 2;
+        margin-bottom: 14px;
+      }
+
+      body:not(.is-tv) .carousel-section {
+        padding: 0 16px;
+        margin-bottom: 24px;
+      }
+
+      body:not(.is-tv) .movie-card {
+        flex: 0 0 138px !important;
+        width: 138px !important;
+      }
+
+      body:not(.is-tv) .view-container,
+      body:not(.is-tv) .search-view-container,
+      body:not(.is-tv) .settings-view-container,
+      body:not(.is-tv) .livetv-view-wrapper,
+      body:not(.is-tv) .detail-body-container {
+        padding-left: 16px !important;
+        padding-right: 16px !important;
+      }
+
+      body:not(.is-tv) .detail-hero-stage {
+        height: auto;
+        min-height: 440px;
+        padding: 72px 16px 28px;
+      }
+
+      body:not(.is-tv) .detail-top-nav {
+        top: 16px;
+        left: 16px;
+        right: 16px;
+      }
+
+      body:not(.is-tv) .detail-meta-grid,
+      body:not(.is-tv) .settings-dashboard-grid {
+        grid-template-columns: 1fr;
+        gap: 16px;
+      }
+
+      body:not(.is-tv) .grid-layout {
+        grid-template-columns: repeat(2, minmax(0, 1fr)) !important;
+        gap: 12px !important;
+      }
+
+      body:not(.is-tv) .grid-layout .movie-card {
+        width: 100% !important;
+        flex: 1 1 100% !important;
+      }
+
+      body:not(.is-tv) .livetv-stage-layout {
+        flex-direction: column;
+        width: 100%;
+        max-width: 100%;
+        gap: 18px;
+      }
+
+      body:not(.is-tv) .livetv-main-content {
+        width: 100%;
+        max-width: 100%;
+        min-width: 0;
+        overflow-x: hidden;
+      }
+
+      body:not(.is-tv) .livetv-category-rail {
+        width: 100%;
+        max-width: 100%;
+        min-width: 0;
+        position: static;
+        max-height: none;
+        padding: 14px;
+      }
+
+      body:not(.is-tv) .livetv-category-nav {
+        flex-direction: row;
+        overflow-x: auto;
+        max-width: 100%;
+        gap: 8px;
+        padding-bottom: 4px;
+      }
+
+      body:not(.is-tv) .livetv-rail-item {
+        width: auto;
+        flex-shrink: 0;
+        padding: 8px 12px;
+      }
+
+      body:not(.is-tv) .livetv-subfilter-row {
+        max-width: 100%;
+        overflow-x: auto;
+      }
+
+      body:not(.is-tv) .grid-layout.livetv-grid {
+        grid-template-columns: minmax(0, 1fr) !important;
+        gap: 14px !important;
+      }
+
+      body:not(.is-tv) .livetv-card {
+        width: 100%;
+        max-width: 100%;
+        min-width: 0;
+      }
+
+      body:not(.is-tv) .toast-container {
+        bottom: calc(82px + env(safe-area-inset-bottom));
+        left: 16px;
+        right: 16px;
+      }
+    }
+
+    /* ========================================================================= */
+    /* ♿ ACESSIBILIDADE: REDUCED MOTION & REDUCED TRANSPARENCY                  */
+    /* ========================================================================= */
+    @media (prefers-reduced-motion: reduce) {
+      *,
+      *::before,
+      *::after {
+        animation-duration: 0.01ms !important;
+        animation-iteration-count: 1 !important;
+        transition-duration: 120ms !important;
+        scroll-behavior: auto !important;
+      }
+      .tv-focused,
+      .movie-card:hover,
+      .btn-hero-play:hover,
+      .btn-detail-play:hover,
+      .sidebar-item:active {
+        transform: none !important;
+      }
+    }
+
+    @media (prefers-reduced-transparency: reduce) {
+      .netflix-sidebar,
+      .series-modal,
+      .mobile-top-bar,
+      .mobile-bottom-nav,
+      .tv-player-quick-rail {
+        backdrop-filter: none !important;
+        -webkit-backdrop-filter: none !important;
+        background: var(--bg-surface) !important;
+      }
     }
 
 </style>
@@ -7058,7 +8192,12 @@
   <aside class="netflix-sidebar" id="netflixSidebar" onmouseenter="expandSidebar()" onmouseleave="collapseSidebar()">
     <div class="sidebar-top">
       <div class="sidebar-brand dpad-focusable" id="sidebarBrand" tabindex="0" onclick="switchView('home')" title="CineLocal Home">
-        <span class="sidebar-icon-box sidebar-brand-icon">🍿</span>
+        <span class="sidebar-icon-box sidebar-brand-icon">
+          <svg width="22" height="22" viewBox="0 0 24 24" fill="none" aria-hidden="true">
+            <rect x="2" y="4" width="20" height="16" rx="3.5" stroke="#e50914" stroke-width="2.1"/>
+            <polygon points="10 8.5 16.5 12 10 15.5 10 8.5" fill="#f4f5f7"/>
+          </svg>
+        </span>
         <span class="sidebar-label sidebar-brand-title">Cine<span>Local</span></span>
       </div>
     </div>
@@ -7396,70 +8535,75 @@
     </div>
 
     <div class="mobile-drawer-content">
-      <div class="mobile-drawer-section-title">Navegação Principal</div>
+      <div class="mobile-drawer-section-title">Navegação</div>
       <nav class="mobile-drawer-nav">
         <button id="mNavHome" class="mobile-drawer-link active" onclick="switchView('home'); closeMobileMenu();">
-          <span class="m-link-icon">🏠</span> Início
+          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round"><path d="M3 9l9-7 9 7v11a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/><polyline points="9 22 9 12 15 12 15 22"/></svg>
+          Início
         </button>
         <button id="mNavMovies" class="mobile-drawer-link" onclick="switchView('movies'); closeMobileMenu();">
-          <span class="m-link-icon">🎬</span> Filmes
+          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round"><rect x="2" y="3" width="20" height="18" rx="2"/><line x1="7" y1="3" x2="7" y2="21"/><line x1="17" y1="3" x2="17" y2="21"/><line x1="2" y1="12" x2="22" y2="12"/></svg>
+          Filmes
         </button>
         <button id="mNavSeries" class="mobile-drawer-link" onclick="switchView('series'); closeMobileMenu();">
-          <span class="m-link-icon">📺</span> Séries
+          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round"><rect x="2" y="7" width="20" height="15" rx="2"/><polyline points="17 2 12 7 7 2"/></svg>
+          Séries
         </button>
         <button id="mNavFavorites" class="mobile-drawer-link" onclick="switchView('movies'); setMovieFilter('favorites'); closeMobileMenu();">
-          <span class="m-link-icon">⭐</span> Minha Lista (Favoritos)
+          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round"><polygon points="12 2 15.09 8.26 22 9.27 17 14.14 18.18 21.02 12 17.77 5.82 21.02 7 14.14 2 9.27 8.91 8.26 12 2"/></svg>
+          Minha Lista (Favoritos)
         </button>
         <button class="mobile-drawer-link" onclick="openStatsModal(); closeMobileMenu();">
-          <span class="m-link-icon">📊</span> Meu Cinema em Números
+          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round"><line x1="18" y1="20" x2="18" y2="10"/><line x1="12" y1="20" x2="12" y2="4"/><line x1="6" y1="20" x2="6" y2="14"/></svg>
+          Meu Cinema em Números
         </button>
         <button class="mobile-drawer-link" onclick="openBackupModal(); closeMobileMenu();">
-          <span class="m-link-icon">💾</span> Backup & Restauração
+          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round"><path d="M19 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11l5 5v11a2 2 0 0 1-2 2z"/><polyline points="17 21 17 13 7 13 7 21"/><polyline points="7 3 7 8 15 8"/></svg>
+          Backup &amp; Restauração
         </button>
         <button class="mobile-drawer-link" onclick="openMcuTrackerModal(); closeMobileMenu();">
-          <span class="m-link-icon">⚡</span> Universo Marvel (MCU)
+          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round"><polygon points="13 2 3 14 12 14 11 22 21 10 12 10 13 2"/></svg>
+          Universo Marvel (MCU)
         </button>
       </nav>
 
       <div class="mobile-drawer-section-title">Ações Rápidas</div>
       <div class="mobile-drawer-nav">
         <button class="mobile-drawer-link" onclick="openSurpriseModal(); closeMobileMenu();">
-          <span class="m-link-icon">🎲</span> Surpreenda-me (Sorteador)
+          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round"><polyline points="16 3 21 3 21 8"/><line x1="4" y1="20" x2="21" y2="3"/><polyline points="21 16 21 21 16 21"/><line x1="15" y1="15" x2="21" y2="21"/><line x1="4" y1="4" x2="9" y2="9"/></svg>
+          Surpreenda-me (Sorteador)
         </button>
         <button class="mobile-drawer-link" onclick="toggleTvScale(); closeMobileMenu();">
-          <span class="m-link-icon">📺</span> <span id="mDrawerTvScaleLabel">Modo Sala / Sofá (+Grande)</span>
+          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round"><rect x="2" y="4" width="20" height="14" rx="2"/><line x1="8" y1="21" x2="16" y2="21"/><line x1="12" y1="18" x2="12" y2="21"/></svg>
+          <span id="mDrawerTvScaleLabel">Modo Sala / Sofá (+Grande)</span>
         </button>
         <button class="mobile-drawer-link" id="btnDrawerInstallPwa" onclick="triggerPwaInstall(); closeMobileMenu();" style="display: none;">
-          <span class="m-link-icon">📥</span> Instalar CineLocal no Dispositivo
+          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></svg>
+          Instalar CineLocal no Dispositivo
         </button>
         <button class="mobile-drawer-link" onclick="openQrConnectModal('remote'); closeMobileMenu();">
-          <span class="m-link-icon">📱</span> Controle Remoto Celular
+          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round"><rect x="6" y="2" width="12" height="20" rx="2"/><line x1="12" y1="18" x2="12.01" y2="18"/></svg>
+          Controle Remoto Celular
         </button>
-        
-
-<button class="mobile-drawer-link" onclick="openToolsModal(); closeMobileMenu();">
-  <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
-    <circle cx="12" cy="12" r="3"></circle>
-    <path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 0 1 0 2.83 2 2 0 0 1-2.83 0l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-2 2 2 2 0 0 1-2-2v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 0 1-2.83 0 2 2 0 0 1 0-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1-2-2 2 2 0 0 1 2-2h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 0 1 0-2.83 2 2 0 0 1 2.83 0l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 2-2 2 2 0 0 1 2 2v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 0 1 2.83 0 2 2 0 0 1 0 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 2 2 2 2 0 0 1-2 2h-.09a1.65 1.65 0 0 0-1.51 1z"></path>
-  </svg>
-  Painel de Gerenciamento & Ferramentas
-</button>
-
-<button class="mobile-drawer-link" onclick="openTorrentModal(); closeMobileMenu();">
-  <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
-    <polygon points="13 2 3 14 12 14 11 22 21 10 12 10 13 2"></polygon>
-  </svg>
-  Assistir via Torrent (Magnet)
-</button>
-
-<button class="mobile-drawer-link" onclick="openMediaManagerModal(); closeMobileMenu();">
-          <span class="m-link-icon">📁</span> Conectar Pasta de Filmes
+        <button class="mobile-drawer-link" onclick="openToolsModal(); closeMobileMenu();">
+          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 0 1 0 2.83 2 2 0 0 1-2.83 0l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 0 1-2.83 0 2 2 0 0 1 0-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 0 1 0-2.83 2 2 0 0 1 2.83 0l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 0 1 2.83 0 2 2 0 0 1 0 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg>
+          Painel de Gerenciamento &amp; Ferramentas
+        </button>
+        <button class="mobile-drawer-link" onclick="openTorrentModal(); closeMobileMenu();">
+          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round"><polygon points="13 2 3 14 12 14 11 22 21 10 12 10 13 2"/></svg>
+          Assistir via Torrent (Magnet)
+        </button>
+        <button class="mobile-drawer-link" onclick="openMediaManagerModal(); closeMobileMenu();">
+          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round"><path d="M22 19a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h5l2 3h9a2 2 0 0 1 2 2z"/></svg>
+          Conectar Pasta de Filmes
         </button>
         <button class="mobile-drawer-link" onclick="openQrConnectModal('tv'); closeMobileMenu();">
-          <span class="m-link-icon">📺</span> Conectar Smart TV / QR
+          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round"><rect x="3" y="3" width="7" height="7"/><rect x="14" y="3" width="7" height="7"/><rect x="3" y="14" width="7" height="7"/><path d="M14 14h3v3h-3zM17 17h4v4h-4z"/></svg>
+          Conectar Smart TV / QR
         </button>
         <button class="mobile-drawer-link" onclick="showHelpModal(); closeMobileMenu();">
-          <span class="m-link-icon">❓</span> Ajuda & Instruções
+          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round"><circle cx="12" cy="12" r="10"/><path d="M9.09 9a3 3 0 0 1 5.83 1c0 2-3 3-3 3"/><line x1="12" y1="17" x2="12.01" y2="17"/></svg>
+          Ajuda &amp; Instruções
         </button>
       </div>
 
@@ -7469,11 +8613,56 @@
           <span id="mDrawerIp" class="m-ip-val">http://cinelocal.local:8000</span>
         </div>
         <div style="font-size: 11px; color: var(--text-muted); text-align: center; margin-top: 10px;">
-          CineLocal v2.4 • Streaming Doméstico
+          CineLocal v3.0 • Streaming Doméstico
         </div>
       </div>
     </div>
   </aside>
+
+  <!-- BARRA SUPERIOR MOBILE & TAB BAR INFERIOR (VISÍVEL APENAS <= 900px FORA DA TV) -->
+  <div id="mobileTopBar" class="mobile-top-bar">
+    <button class="mobile-top-brand" onclick="switchView('home')" aria-label="CineLocal Início">
+      <svg width="24" height="24" viewBox="0 0 24 24" fill="none" aria-hidden="true">
+        <rect x="2" y="4" width="20" height="16" rx="3.5" stroke="#e50914" stroke-width="2.1"/>
+        <polygon points="10 8.5 16.5 12 10 15.5 10 8.5" fill="#f4f5f7"/>
+      </svg>
+      <span>Cine<span style="color: var(--primary);">Local</span></span>
+    </button>
+    <div class="mobile-top-actions">
+      <button class="mobile-top-icon-btn" onclick="switchView('search')" aria-label="Buscar">
+        <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="11" cy="11" r="8"/><line x1="21" y1="21" x2="16.65" y2="16.65"/></svg>
+      </button>
+      <button class="mobile-top-icon-btn" onclick="switchView('settings')" aria-label="Configurações">
+        <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 0 1 0 2.83 2 2 0 0 1-2.83 0l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 0 1-2.83 0 2 2 0 0 1 0-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 0 1 0-2.83 2 2 0 0 1 2.83 0l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 0 1 2.83 0 2 2 0 0 1 0 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg>
+      </button>
+      <button class="mobile-top-icon-btn" onclick="toggleMobileMenu()" aria-label="Mais opções">
+        <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><line x1="3" y1="7" x2="21" y2="7"/><line x1="3" y1="12" x2="21" y2="12"/><line x1="3" y1="17" x2="21" y2="17"/></svg>
+      </button>
+    </div>
+  </div>
+
+  <nav id="mobileBottomNav" class="mobile-bottom-nav" aria-label="Navegação móvel">
+    <button id="mBottomHome" class="mobile-bottom-btn active" onclick="switchView('home')">
+      <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.85" stroke-linecap="round"><path d="M3 9l9-7 9 7v11a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/><polyline points="9 22 9 12 15 12 15 22"/></svg>
+      <span>Início</span>
+    </button>
+    <button id="mBottomSearch" class="mobile-bottom-btn" onclick="switchView('search')">
+      <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.85" stroke-linecap="round"><circle cx="11" cy="11" r="8"/><line x1="21" y1="21" x2="16.65" y2="16.65"/></svg>
+      <span>Buscar</span>
+    </button>
+    <button id="mBottomMovies" class="mobile-bottom-btn" onclick="switchView('movies')">
+      <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.85" stroke-linecap="round"><rect x="2" y="3" width="20" height="18" rx="2"/><line x1="7" y1="3" x2="7" y2="21"/><line x1="17" y1="3" x2="17" y2="21"/><line x1="2" y1="12" x2="22" y2="12"/></svg>
+      <span>Filmes</span>
+    </button>
+    <button id="mBottomSeries" class="mobile-bottom-btn" onclick="switchView('series')">
+      <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.85" stroke-linecap="round"><rect x="2" y="7" width="20" height="15" rx="2"/><polyline points="17 2 12 7 7 2"/></svg>
+      <span>Séries</span>
+    </button>
+    <button id="mBottomLiveTv" class="mobile-bottom-btn" onclick="switchView('liveTv')">
+      <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.85" stroke-linecap="round"><path d="M4.93 4.93a10 10 0 0 1 14.14 0"/><path d="M7.76 7.76a6 6 0 0 1 8.48 0"/><circle cx="12" cy="12" r="2"/><path d="M12 14v7"/></svg>
+      <span>TV</span>
+    </button>
+  </nav>
 
   <!-- VIEW DEDICADA: PÁGINA DO FILME / SÉRIE (NETFLIX / APPLE TV+ GRADE) -->
   <main id="mediaDetailView" class="view-container detail-view-container" style="display: none;">
@@ -7527,16 +8716,19 @@
           </button>
 
           <button class="btn-detail-secondary dpad-focusable" id="detailBtnFav" onclick="toggleFavoriteFromDetail()" tabindex="0">
-            <span id="detailFavIcon">☆</span>
+            <span id="detailFavIcon" style="display: inline-flex; align-items: center;">
+              <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polygon points="12 2 15.09 8.26 22 9.27 17 14.14 18.18 21.02 12 17.77 5.82 21.02 7 14.14 2 9.27 8.91 8.26 12 2"/></svg>
+            </span>
             <span id="detailFavLabel">Minha Lista</span>
           </button>
 
           <button class="btn-detail-secondary dpad-focusable" id="detailBtnWatched" onclick="toggleWatchedFromDetail()" tabindex="0">
-            <span id="detailWatchedLabel">✓ Assistido</span>
+            <span id="detailWatchedLabel">Assistido</span>
           </button>
 
           <button class="btn-detail-secondary btn-detail-vlc dpad-focusable" id="detailBtnVlc" onclick="playMediaInVlcFromDetail()" style="display: none;" tabindex="0">
-            <span>🎬 Abrir no VLC</span>
+            <svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor"><path d="M12 2L4 18h16L12 2zm0 4.5l4.5 9h-9L12 6.5zM7 20h10v2H7v-2z"/></svg>
+            <span>Abrir no VLC</span>
           </button>
         </div>
 
@@ -7608,7 +8800,7 @@
       <section class="livetv-main-content">
         <div class="livetv-content-header">
           <div class="livetv-header-title-box">
-            <h2 id="liveTvCategoryTitle">🔥 Todos os Canais</h2>
+            <h2 id="liveTvCategoryTitle">Todos os Canais</h2>
             <p id="liveTvCountLabel">Carregando transmissões...</p>
           </div>
           <div class="livetv-header-actions">
@@ -7692,8 +8884,8 @@
 
       <div class="filter-chips">
         <button class="chip active" data-filter="all" onclick="setMovieFilter('all')">Todos</button>
-        <button class="chip" data-filter="kids" onclick="setMovieFilter('kids')">🧸 Infantil</button>
-        <button class="chip" data-filter="favorites" onclick="setMovieFilter('favorites')">⭐ Minha Lista</button>
+        <button class="chip" data-filter="kids" onclick="setMovieFilter('kids')">Infantil</button>
+        <button class="chip" data-filter="favorites" onclick="setMovieFilter('favorites')">Minha Lista</button>
         <button class="chip" data-filter="unwatched" onclick="setMovieFilter('unwatched')">Não Assistidos</button>
         <button class="chip" data-filter="franchise" onclick="setMovieFilter('franchise')">Franquias</button>
         <button class="chip" data-filter="standalone" onclick="setMovieFilter('standalone')">Filmes Avulsos</button>
@@ -7745,21 +8937,21 @@
 
       <!-- CHIPS DE FILTRO RÁPIDO DE GÊNERO -->
       <div class="search-chips-row" id="searchChipsRow">
-        <button class="search-chip active dpad-focusable" onclick="filterSearchByChip('all', this)">🔥 Todos</button>
-        <button class="search-chip dpad-focusable" onclick="filterSearchByChip('kids', this)">🧸 Infantil & Família</button>
-        <button class="search-chip dpad-focusable" onclick="filterSearchByChip('movie', this)">🎬 Filmes</button>
-        <button class="search-chip dpad-focusable" onclick="filterSearchByChip('series', this)">📺 Séries</button>
-        <button class="search-chip dpad-focusable" onclick="filterSearchByChip('4k', this)">✨ 4K UHD</button>
-        <button class="search-chip dpad-focusable" onclick="filterSearchByChip('marvel', this)">⚡ Marvel</button>
-        <button class="search-chip dpad-focusable" onclick="filterSearchByChip('Ação', this)">💥 Ação</button>
-        <button class="search-chip dpad-focusable" onclick="filterSearchByChip('Comédia', this)">😄 Comédia</button>
-        <button class="search-chip dpad-focusable" onclick="filterSearchByChip('Ficção', this)">🚀 Ficção</button>
-        <button class="search-chip dpad-focusable" onclick="filterSearchByChip('Drama', this)">🎭 Drama</button>
-        <button class="search-chip dpad-focusable" onclick="filterSearchByChip('Animação', this)">🎨 Animação</button>
+        <button class="search-chip active dpad-focusable" onclick="filterSearchByChip('all', this)">Todos</button>
+        <button class="search-chip dpad-focusable" onclick="filterSearchByChip('kids', this)">Infantil e Família</button>
+        <button class="search-chip dpad-focusable" onclick="filterSearchByChip('movie', this)">Filmes</button>
+        <button class="search-chip dpad-focusable" onclick="filterSearchByChip('series', this)">Séries</button>
+        <button class="search-chip dpad-focusable" onclick="filterSearchByChip('4k', this)">4K UHD</button>
+        <button class="search-chip dpad-focusable" onclick="filterSearchByChip('marvel', this)">Marvel</button>
+        <button class="search-chip dpad-focusable" onclick="filterSearchByChip('Ação', this)">Ação</button>
+        <button class="search-chip dpad-focusable" onclick="filterSearchByChip('Comédia', this)">Comédia</button>
+        <button class="search-chip dpad-focusable" onclick="filterSearchByChip('Ficção', this)">Ficção</button>
+        <button class="search-chip dpad-focusable" onclick="filterSearchByChip('Drama', this)">Drama</button>
+        <button class="search-chip dpad-focusable" onclick="filterSearchByChip('Animação', this)">Animação</button>
       </div>
 
       <div class="search-status-bar" id="searchStatusBar">
-        <span id="searchResultCount" class="search-result-count">🔥 Títulos em Destaque no CineLocal</span>
+        <span id="searchResultCount" class="search-result-count">Títulos em Destaque no CineLocal</span>
       </div>
     </div>
 
@@ -7771,81 +8963,98 @@
   <!-- VIEW DEDICADA: CONFIGURAÇÕES & CENTRAL DO CINELOCAL (#settingsView) -->
   <main id="settingsView" class="view-container settings-view-container" style="display: none;">
     <div class="settings-header">
-      <h1 class="settings-title">⚙️ Painel de Configurações</h1>
-      <p class="settings-sub">Gerencie conexões de rede, pastas de catálogo, perfis e preferências de reprodução doméstica.</p>
+      <h1 class="settings-title">Configurações</h1>
+      <p class="settings-sub">Gerencie conexões de rede, modo de televisão, pastas de catálogo, perfis e preferências de reprodução.</p>
     </div>
 
     <div class="settings-dashboard-grid">
       <!-- Painel 1: Status da Rede & Smart TV -->
       <div class="settings-panel">
         <div>
-          <div class="settings-panel-title">📺 Rede & Smart TV</div>
-          <div class="settings-panel-desc">Conexão do servidor local e transmissão multithreaded HTTP 206 para a Smart TV.</div>
+          <div class="settings-panel-title">
+            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round"><rect x="2" y="4" width="20" height="14" rx="2"/><line x1="8" y1="21" x2="16" y2="21"/><line x1="12" y1="18" x2="12" y2="21"/></svg>
+            Rede e Smart TV
+          </div>
+          <div class="settings-panel-desc">Conexão do servidor local, escala de sala e navegação por controle remoto.</div>
+          <div class="settings-seg-row">
+            <span class="settings-seg-label">Modo de Tela e TV</span>
+            <div class="settings-seg-group" id="segDisplayMode">
+              <button class="settings-seg-btn active dpad-focusable" data-mode="auto" onclick="setDisplayModePref('auto', this)">Automático</button>
+              <button class="settings-seg-btn dpad-focusable" data-mode="large" onclick="setDisplayModePref('large', this)">Modo Sala (+Grande)</button>
+              <button class="settings-seg-btn dpad-focusable" data-mode="tv" onclick="setDisplayModePref('tv', this)">Smart TV (D-Pad)</button>
+            </div>
+          </div>
           <div class="settings-field-row">
-            <span class="settings-field-label">IP Servidor Local:</span>
+            <span class="settings-field-label">IP Servidor Local</span>
             <span class="settings-field-value">192.168.18.5:8000</span>
           </div>
           <div class="settings-field-row">
-            <span class="settings-field-label">Smart TV Samsung:</span>
-            <span class="settings-field-value" style="color: #10b981;">192.168.18.204 (Ativa)</span>
+            <span class="settings-field-label">Smart TV Samsung</span>
+            <span class="settings-field-value" style="color: var(--ok);">192.168.18.204 (Ativa)</span>
           </div>
           <div class="settings-field-row">
-            <span class="settings-field-label">Streaming:</span>
+            <span class="settings-field-label">Streaming</span>
             <span class="settings-field-value">HTTP 206 Ativo</span>
           </div>
         </div>
         <button class="settings-btn-primary dpad-focusable" onclick="openQrConnectModal('tv')">
-          <span>📱 Abrir QR Code do Controle Virtual ↗</span>
+          <span>Abrir QR Code do Controle Virtual</span>
         </button>
       </div>
 
       <!-- Painel 2: Pastas & Catálogo -->
       <div class="settings-panel">
         <div>
-          <div class="settings-panel-title">📁 Pastas do Catálogo</div>
+          <div class="settings-panel-title">
+            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round"><path d="M22 19a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h5l2 3h9a2 2 0 0 1 2 2z"/></svg>
+            Pastas do Catálogo
+          </div>
           <div class="settings-panel-desc">Diretórios locais de mídia indexados automaticamente no CineLocal.</div>
           <div class="settings-field-row">
-            <span class="settings-field-label">Filmes:</span>
+            <span class="settings-field-label">Filmes</span>
             <span class="settings-field-value">media/filmes</span>
           </div>
           <div class="settings-field-row">
-            <span class="settings-field-label">Séries:</span>
+            <span class="settings-field-label">Séries</span>
             <span class="settings-field-value">media/series</span>
           </div>
           <div class="settings-field-row">
-            <span class="settings-field-label">Metadados:</span>
+            <span class="settings-field-label">Metadados</span>
             <span class="settings-field-value">TMDb Oficial</span>
           </div>
         </div>
         <button class="settings-btn-primary dpad-focusable" onclick="openMediaManagerModal()">
-          <span>🔄 Reindexar Mídias Locais ↗</span>
+          <span>Reindexar Mídias Locais</span>
         </button>
       </div>
 
       <!-- Painel 3: Preferências de Reprodução (Chips TV D-Pad Friendly) -->
       <div class="settings-panel">
         <div>
-          <div class="settings-panel-title">🔊 Áudio & Legendas</div>
+          <div class="settings-panel-title">
+            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round"><polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"/><path d="M19.07 4.93a10 10 0 0 1 0 14.14"/><path d="M15.54 8.46a5 5 0 0 1 0 7.07"/></svg>
+            Áudio e Legendas
+          </div>
           <div class="settings-panel-desc">Configure com o controle o idioma do áudio e as legendas padrão.</div>
           
           <div class="settings-seg-row">
-            <span class="settings-seg-label">Áudio Preferido:</span>
+            <span class="settings-seg-label">Áudio Preferido</span>
             <div class="settings-seg-group" id="segAudioLang">
-              <button class="settings-seg-btn active dpad-focusable" onclick="setAudioPref('pt', this)">🇧🇷 Dublado (PT)</button>
-              <button class="settings-seg-btn dpad-focusable" onclick="setAudioPref('orig', this)">🌐 Original</button>
+              <button class="settings-seg-btn active dpad-focusable" onclick="setAudioPref('pt', this)">Dublado (PT)</button>
+              <button class="settings-seg-btn dpad-focusable" onclick="setAudioPref('orig', this)">Original</button>
             </div>
           </div>
 
           <div class="settings-seg-row">
-            <span class="settings-seg-label">Legendas Automáticas:</span>
+            <span class="settings-seg-label">Legendas Automáticas</span>
             <div class="settings-seg-group" id="segAutoSub">
-              <button class="settings-seg-btn active dpad-focusable" onclick="setSubPref('auto', this)">✓ Ativadas</button>
-              <button class="settings-seg-btn dpad-focusable" onclick="setSubPref('off', this)">✕ Desativadas</button>
+              <button class="settings-seg-btn active dpad-focusable" onclick="setSubPref('auto', this)">Ativadas</button>
+              <button class="settings-seg-btn dpad-focusable" onclick="setSubPref('off', this)">Desativadas</button>
             </div>
           </div>
 
           <div class="settings-seg-row">
-            <span class="settings-seg-label">Tamanho na TV:</span>
+            <span class="settings-seg-label">Tamanho na TV</span>
             <div class="settings-seg-group" id="segSubSize">
               <button class="settings-seg-btn dpad-focusable" onclick="setSubSizePref('sm', this)">Pequena</button>
               <button class="settings-seg-btn active dpad-focusable" onclick="setSubSizePref('md', this)">Média</button>
@@ -7854,21 +9063,24 @@
           </div>
         </div>
         <button class="settings-btn-primary dpad-focusable" onclick="openToolsModal()">
-          <span>⚡ Diagnóstico de Áudio & Codecs ↗</span>
+          <span>Diagnóstico de Áudio e Codecs</span>
         </button>
       </div>
 
       <!-- Painel 4: Perfis de Usuário -->
       <div class="settings-panel">
         <div>
-          <div class="settings-panel-title">👤 Perfis & Usuários</div>
-          <div class="settings-panel-desc">Alterne entre o perfil Miguel, personalize fotos de avatar ou gerencie contas.</div>
+          <div class="settings-panel-title">
+            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round"><path d="M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2"/><circle cx="12" cy="7" r="4"/></svg>
+            Perfis e Usuários
+          </div>
+          <div class="settings-panel-desc">Alterne entre perfis, personalize avatares ou gerencie contas da casa.</div>
           <div class="settings-field-row">
-            <span class="settings-field-label">Perfil Ativo:</span>
-            <span class="settings-field-value" id="settingsActiveProfileLabel">Miguel 👑</span>
+            <span class="settings-field-label">Perfil Ativo</span>
+            <span class="settings-field-value" id="settingsActiveProfileLabel">Miguel</span>
           </div>
           <div class="settings-field-row">
-            <span class="settings-field-label">Perfis Disponíveis:</span>
+            <span class="settings-field-label">Perfis Disponíveis</span>
             <span class="settings-field-value">Miguel, Miguelito, Infantil</span>
           </div>
         </div>
@@ -7885,91 +9097,106 @@
       <!-- Painel: Controle Parental & Filtro Etário Kids -->
       <div class="settings-panel">
         <div>
-          <div class="settings-panel-title">🧸 Controle Parental & Modo Kids</div>
-          <div class="settings-panel-desc">Restrinja o catálogo apenas para produções infantis, animações e familiares (livre até 10-12 anos).</div>
+          <div class="settings-panel-title">
+            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/></svg>
+            Controle Parental e Modo Kids
+          </div>
+          <div class="settings-panel-desc">Restrinja o catálogo apenas para produções infantis, animações e familiares.</div>
           
           <div class="settings-seg-row">
-            <span class="settings-seg-label">Filtro Etário:</span>
+            <span class="settings-seg-label">Filtro Etário</span>
             <div class="settings-seg-group" id="segAgeFilter">
-              <button class="settings-seg-btn active dpad-focusable" onclick="setAgeFilterPref('all', this)">🔓 Geral (Todos)</button>
-              <button class="settings-seg-btn dpad-focusable" onclick="setAgeFilterPref('kids', this)">🧸 Infantil & Família</button>
+              <button class="settings-seg-btn active dpad-focusable" onclick="setAgeFilterPref('all', this)">Geral (Todos)</button>
+              <button class="settings-seg-btn dpad-focusable" onclick="setAgeFilterPref('kids', this)">Infantil e Família</button>
             </div>
           </div>
           <div class="settings-field-row" style="margin-top: 10px;">
-            <span class="settings-field-label">Status do Catálogo:</span>
-            <span class="settings-field-value" id="settingsAgeFilterStatus" style="color: #38bdf8;">Catálogo Geral Completo</span>
+            <span class="settings-field-label">Status do Catálogo</span>
+            <span class="settings-field-value" id="settingsAgeFilterStatus" style="color: var(--info);">Catálogo Geral Completo</span>
           </div>
         </div>
         <button class="settings-btn-primary dpad-focusable" onclick="toggleKidsModeQuick()">
-          <span>🧸 Alternar para Perfil Crianças ↗</span>
+          <span>Alternar para Perfil Crianças</span>
         </button>
       </div>
 
       <!-- Painel 5: Torrents & P2P -->
       <div class="settings-panel">
         <div>
-          <div class="settings-panel-title">🧲 Motor de Torrents</div>
-          <div class="settings-panel-desc">Streaming direto ponto a ponto via links Magnéticos com download sequencial.</div>
+          <div class="settings-panel-title">
+            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round"><polygon points="13 2 3 14 12 14 11 22 21 10 12 10 13 2"/></svg>
+            Motor de Torrents
+          </div>
+          <div class="settings-panel-desc">Streaming direto ponto a ponto via links magnéticos com download sequencial.</div>
           <div class="settings-field-row">
-            <span class="settings-field-label">Motor:</span>
+            <span class="settings-field-label">Motor</span>
             <span class="settings-field-value">WebTorrent / Python</span>
           </div>
           <div class="settings-field-row">
-            <span class="settings-field-label">Streaming Online:</span>
-            <span class="settings-field-value" style="color: #10b981;">Disponível</span>
+            <span class="settings-field-label">Streaming Online</span>
+            <span class="settings-field-value" style="color: var(--ok);">Disponível</span>
           </div>
         </div>
         <button class="settings-btn-primary dpad-focusable" onclick="openTorrentModal()">
-          <span>🧲 Abrir Gerenciador de Torrents ↗</span>
+          <span>Abrir Gerenciador de Torrents</span>
         </button>
       </div>
 
       <!-- Painel 6: Estatísticas & Biblioteca -->
       <div class="settings-panel">
         <div>
-          <div class="settings-panel-title">📊 Estatísticas & Números</div>
+          <div class="settings-panel-title">
+            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round"><line x1="18" y1="20" x2="18" y2="10"/><line x1="12" y1="20" x2="12" y2="4"/><line x1="6" y1="20" x2="6" y2="14"/></svg>
+            Estatísticas e Biblioteca
+          </div>
           <div class="settings-panel-desc">Total de filmes, séries, qualidade 4K UHD e espaço em disco consumido.</div>
           <div class="settings-field-row">
-            <span class="settings-field-label">Filmes & Séries:</span>
+            <span class="settings-field-label">Filmes e Séries</span>
             <span class="settings-field-value">Catálogo Completo</span>
           </div>
           <div class="settings-field-row">
-            <span class="settings-field-label">Vídeo 4K UHD:</span>
-            <span class="settings-field-value" style="color: #38bdf8;">Ultra HD</span>
+            <span class="settings-field-label">Vídeo 4K UHD</span>
+            <span class="settings-field-value" style="color: var(--info);">Ultra HD</span>
           </div>
         </div>
         <button class="settings-btn-primary dpad-focusable" onclick="openStatsModal()">
-          <span>📊 Ver Relatório Completo ↗</span>
+          <span>Ver Relatório Completo</span>
         </button>
       </div>
 
       <!-- Painel 7: Backup & Restauração -->
       <div class="settings-panel">
         <div>
-          <div class="settings-panel-title">💾 Backup & Histórico</div>
+          <div class="settings-panel-title">
+            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round"><path d="M19 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11l5 5v11a2 2 0 0 1-2 2z"/><polyline points="17 21 17 13 7 13 7 21"/><polyline points="7 3 7 8 15 8"/></svg>
+            Backup e Histórico
+          </div>
           <div class="settings-panel-desc">Exporte ou restaure seu progresso ("Continuar Assistindo") e lista de favoritos.</div>
           <div class="settings-field-row">
-            <span class="settings-field-label">Progresso:</span>
+            <span class="settings-field-label">Progresso</span>
             <span class="settings-field-value">Sincronizado Local</span>
           </div>
         </div>
         <button class="settings-btn-primary dpad-focusable" onclick="openBackupModal()">
-          <span>💾 Exportar / Importar Backup ↗</span>
+          <span>Exportar ou Importar Backup</span>
         </button>
       </div>
 
       <!-- Painel 8: Rastreador MCU (Marvel) -->
       <div class="settings-panel">
         <div>
-          <div class="settings-panel-title">⚡ Universo Marvel (MCU)</div>
+          <div class="settings-panel-title">
+            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round"><circle cx="12" cy="12" r="10"/><polygon points="10 8 16 12 10 16 10 8"/></svg>
+            Universo Marvel (MCU)
+          </div>
           <div class="settings-panel-desc">Acompanhe a cronologia canônica completa com todas as 67 produções até 2026.</div>
           <div class="settings-field-row">
-            <span class="settings-field-label">Cronologia:</span>
+            <span class="settings-field-label">Cronologia</span>
             <span class="settings-field-value">67 Produções Oficiais</span>
           </div>
         </div>
         <button class="settings-btn-primary dpad-focusable" onclick="openMcuTrackerModal()">
-          <span>⚡ Abrir Rastreador MCU ↗</span>
+          <span>Abrir Rastreador MCU</span>
         </button>
       </div>
     </div>
@@ -8271,23 +9498,33 @@
         <div class="tv-quick-rail-title">Controles Rápidos Smart TV</div>
         <div class="tv-quick-rail-buttons">
           <button class="tv-quick-btn dpad-focusable" id="tvQuickBtnPlay" onclick="togglePlayPause(); updateTvQuickRailLabels();" tabindex="0">
-            <span class="tv-quick-icon" id="tvQuickPlayIcon">⏯️</span>
+            <span class="tv-quick-icon" id="tvQuickPlayIcon" style="display: inline-flex; align-items: center;">
+              <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.85" stroke-linecap="round"><polygon points="6 4 14 12 6 20 6 4"/><line x1="17" y1="5" x2="17" y2="19"/></svg>
+            </span>
             <span class="tv-quick-label" id="tvQuickPlayLabel">Pausar</span>
           </button>
           <button class="tv-quick-btn dpad-focusable" id="tvQuickBtnSub" onclick="cycleSubtitlesQuick()" tabindex="0">
-            <span class="tv-quick-icon">💬</span>
+            <span class="tv-quick-icon" style="display: inline-flex; align-items: center;">
+              <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.85" stroke-linecap="round"><path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/></svg>
+            </span>
             <span class="tv-quick-label" id="tvQuickSubLabel">Legendas</span>
           </button>
           <button class="tv-quick-btn dpad-focusable" id="tvQuickBtnAudio" onclick="cycleAudioTrackQuick()" tabindex="0">
-            <span class="tv-quick-icon">🔊</span>
+            <span class="tv-quick-icon" style="display: inline-flex; align-items: center;">
+              <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.85" stroke-linecap="round"><polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"/><path d="M19.07 4.93a10 10 0 0 1 0 14.14"/><path d="M15.54 8.46a5 5 0 0 1 0 7.07"/></svg>
+            </span>
             <span class="tv-quick-label" id="tvQuickAudioLabel">Áudio</span>
           </button>
           <button class="tv-quick-btn dpad-focusable" id="tvQuickBtnSpeed" onclick="cyclePlaybackSpeed(); updateTvQuickRailLabels();" tabindex="0">
-            <span class="tv-quick-icon">⚡</span>
+            <span class="tv-quick-icon" style="display: inline-flex; align-items: center;">
+              <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.85" stroke-linecap="round"><circle cx="12" cy="12" r="10"/><polyline points="12 6 12 12 16 14"/></svg>
+            </span>
             <span class="tv-quick-label" id="tvQuickSpeedLabel">1.0x</span>
           </button>
           <button class="tv-quick-btn dpad-focusable" id="tvQuickBtnClose" onclick="closePlayer()" tabindex="0">
-            <span class="tv-quick-icon">⏹️</span>
+            <span class="tv-quick-icon" style="display: inline-flex; align-items: center;">
+              <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.85" stroke-linecap="round"><rect x="4" y="4" width="16" height="16" rx="2"/></svg>
+            </span>
             <span class="tv-quick-label">Sair / Voltar</span>
           </button>
         </div>
@@ -9465,19 +10702,48 @@ function escapeHtml(str) {
       setupSeekHoverPreview();
       setupPlayerEvents();
 
-      // Detecção de Ambiente Smart TV (Samsung Tizen, LG webOS ou flags ?tizen=1 / ?tv=1)
-      const isTvDevice = /Tizen|SMART-TV|SmartTV|webOS|NetCast|Opera TV|Android TV/i.test(navigator.userAgent) 
-        || window.location.search.includes('tizen=1') 
+      // Detecção de Ambiente Smart TV (Samsung Tizen, LG webOS ou flags ?tizen=1 / ?tv=1) e Preferência Salva
+      const savedDisplayMode = localStorage.getItem('cinelocal_display_mode') || 'auto';
+      const isTvUa = /Tizen|SMART-TV|SmartTV|webOS|NetCast|Opera TV|Android TV/i.test(navigator.userAgent)
+        || window.location.search.includes('tizen=1')
         || window.location.search.includes('tv=1');
+      const isTvDevice = isTvUa || savedDisplayMode === 'tv';
 
       if (isTvDevice) {
         document.body.classList.add('is-tv');
         document.body.classList.add('tv-scale-large');
+        document.body.classList.add('tv-cursor-idle');
         state.tvScale = true;
-      } else if (state.tvScale) {
+      } else if (savedDisplayMode === 'large' || state.tvScale) {
         document.body.classList.add('tv-scale-large');
       }
       updateTvScaleUI();
+      if (typeof syncDisplayModeUI === 'function') syncDisplayModeUI(savedDisplayMode);
+
+      const urlParams = new URLSearchParams(window.location.search);
+      const initialView = urlParams.get('view');
+      const allowedViews = ['home', 'search', 'movies', 'series', 'liveTv', 'settings'];
+      if (initialView && allowedViews.includes(initialView) && initialView !== 'home') {
+        switchView(initialView);
+      }
+
+      // Cursor inteligente no modo TV: oculta no D-Pad, reaparece ao mover mouse/air-mouse
+      let tvCursorTimer = null;
+      document.addEventListener('mousemove', () => {
+        if (!document.body.classList.contains('is-tv')) return;
+        document.body.classList.remove('tv-cursor-idle');
+        if (tvCursorTimer) clearTimeout(tvCursorTimer);
+        tvCursorTimer = setTimeout(() => {
+          if (document.body.classList.contains('is-tv')) {
+            document.body.classList.add('tv-cursor-idle');
+          }
+        }, 2400);
+      }, { passive: true });
+      document.addEventListener('keydown', (ev) => {
+        if (document.body.classList.contains('is-tv') && ev.key && ev.key.startsWith('Arrow')) {
+          document.body.classList.add('tv-cursor-idle');
+        }
+      });
 
       // Registro de PWA Service Worker (Cache offline & Instalação)
       if ('serviceWorker' in navigator && window.location.protocol.startsWith('http')) {
@@ -9603,6 +10869,10 @@ function escapeHtml(str) {
 
       if (isTvDevice) {
         setupTvClock();
+      }
+      if (initialView && allowedViews.includes(initialView) && initialView !== 'home') {
+        switchView(initialView);
+      } else if (isTvDevice) {
         setTimeout(() => {
           const heroPlay = document.getElementById('heroBtnPlay');
           if (heroPlay) setTvFocus(heroPlay, true);
@@ -9690,6 +10960,18 @@ function escapeHtml(str) {
         'settings': document.getElementById('sideBtnSettings')
       };
       Object.entries(sideBtns).forEach(([k, btn]) => {
+        if (btn) btn.classList.toggle('active', viewName === k);
+      });
+
+      // Atualiza estado ativo na Bottom Tab Bar Mobile
+      const mobileBottomBtns = {
+        'home': document.getElementById('mBottomHome'),
+        'search': document.getElementById('mBottomSearch'),
+        'movies': document.getElementById('mBottomMovies'),
+        'series': document.getElementById('mBottomSeries'),
+        'liveTv': document.getElementById('mBottomLiveTv')
+      };
+      Object.entries(mobileBottomBtns).forEach(([k, btn]) => {
         if (btn) btn.classList.toggle('active', viewName === k);
       });
 
@@ -11643,7 +12925,42 @@ function escapeHtml(str) {
       document.querySelectorAll('#segSubSize .settings-seg-btn').forEach(b => b.classList.remove('active'));
       if (btn) btn.classList.add('active');
       setSubSize(size);
-      showToast(`Tamanho de legenda ajustado!`);
+      showToast('Tamanho de legenda ajustado.');
+    }
+
+    function syncDisplayModeUI(mode) {
+      const current = mode || localStorage.getItem('cinelocal_display_mode') || 'auto';
+      document.querySelectorAll('#segDisplayMode .settings-seg-btn').forEach(b => {
+        b.classList.toggle('active', b.getAttribute('data-mode') === current);
+      });
+    }
+
+    function setDisplayModePref(mode, btn) {
+      localStorage.setItem('cinelocal_display_mode', mode);
+      syncDisplayModeUI(mode);
+      const isTvUa = /Tizen|SMART-TV|SmartTV|webOS|NetCast|Opera TV|Android TV/i.test(navigator.userAgent)
+        || window.location.search.includes('tizen=1')
+        || window.location.search.includes('tv=1');
+
+      if (mode === 'tv' || (mode === 'auto' && isTvUa)) {
+        document.body.classList.add('is-tv', 'tv-scale-large');
+        state.tvScale = true;
+        localStorage.setItem('cinelocal_tv_scale', 'true');
+        setupTvClock();
+        showToast('Modo Smart TV ativado. Use as setas e OK.');
+      } else if (mode === 'large') {
+        document.body.classList.remove('is-tv', 'tv-cursor-idle');
+        document.body.classList.add('tv-scale-large');
+        state.tvScale = true;
+        localStorage.setItem('cinelocal_tv_scale', 'true');
+        showToast('Modo Sala (+Grande) ativado.');
+      } else {
+        document.body.classList.remove('is-tv', 'tv-scale-large', 'tv-cursor-idle');
+        state.tvScale = false;
+        localStorage.setItem('cinelocal_tv_scale', 'false');
+        showToast('Modo de exibição automático restaurado.');
+      }
+      updateTvScaleUI();
     }
 
 
@@ -11926,7 +13243,11 @@ function escapeHtml(str) {
         const isFav = isItemFavorite(item.id);
         const icon = document.getElementById('detailFavIcon');
         const lbl = document.getElementById('detailFavLabel');
-        if (icon) icon.innerText = isFav ? '⭐' : '☆';
+        if (icon) {
+          icon.innerHTML = isFav
+            ? '<svg width="16" height="16" viewBox="0 0 24 24" fill="#eab308" stroke="#eab308" stroke-width="2"><polygon points="12 2 15.09 8.26 22 9.27 17 14.14 18.18 21.02 12 17.77 5.82 21.02 7 14.14 2 9.27 8.91 8.26 12 2"/></svg>'
+            : '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polygon points="12 2 15.09 8.26 22 9.27 17 14.14 18.18 21.02 12 17.77 5.82 21.02 7 14.14 2 9.27 8.91 8.26 12 2"/></svg>';
+        }
         if (lbl) lbl.innerText = isFav ? 'Na Minha Lista' : 'Minha Lista';
       }
 
@@ -12034,7 +13355,11 @@ function escapeHtml(str) {
         const isFav = isItemFavorite(currentDetailMedia.id);
         const icon = document.getElementById('detailFavIcon');
         const lbl = document.getElementById('detailFavLabel');
-        if (icon) icon.innerText = isFav ? '⭐' : '☆';
+        if (icon) {
+          icon.innerHTML = isFav
+            ? '<svg width="16" height="16" viewBox="0 0 24 24" fill="#eab308" stroke="#eab308" stroke-width="2"><polygon points="12 2 15.09 8.26 22 9.27 17 14.14 18.18 21.02 12 17.77 5.82 21.02 7 14.14 2 9.27 8.91 8.26 12 2"/></svg>'
+            : '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polygon points="12 2 15.09 8.26 22 9.27 17 14.14 18.18 21.02 12 17.77 5.82 21.02 7 14.14 2 9.27 8.91 8.26 12 2"/></svg>';
+        }
         if (lbl) lbl.innerText = isFav ? 'Na Minha Lista' : 'Minha Lista';
       }
     }
@@ -12619,7 +13944,7 @@ function escapeHtml(str) {
         .filter(Boolean);
 
       if (continueItems.length > 0) {
-        addContinueWatchingCarousel(container, '⏱️ Continuar Assistindo', continueItems);
+        addContinueWatchingCarousel(container, 'Continuar Assistindo', continueItems);
       }
 
       // 0.05 JÁ ASSISTIDOS (Finalizados >= 90%, completed: true ou marcados manualmente)
@@ -12665,7 +13990,7 @@ function escapeHtml(str) {
       });
       const watchedItems = Array.from(watchedMap.values()).sort((a, b) => (b.watchedAt || 0) - (a.watchedAt || 0));
       if (watchedItems.length > 0) {
-        addWatchedCarousel(container, '✅ Já Assistidos', watchedItems);
+        addWatchedCarousel(container, 'Já Assistidos', watchedItems);
       }
 
       // 0.1 MINHA LISTA (FAVORITOS)
@@ -12674,7 +13999,7 @@ function escapeHtml(str) {
           .map(favId => state.movies.find(m => m.id === favId) || state.series.find(s => s.id === favId))
           .filter(Boolean);
         if (favItems.length > 0) {
-          addCarousel(container, '⭐ Minha Lista', favItems);
+          addCarousel(container, 'Minha Lista', favItems);
         }
       }
 
@@ -12682,11 +14007,11 @@ function escapeHtml(str) {
       const recent = [...state.movies]
         .sort((a, b) => (b.addedAt || 0) - (a.addedAt || 0))
         .slice(0, 14);
-      addCarousel(container, '🔥 Adicionados Recentemente', recent);
+      addCarousel(container, 'Adicionados Recentemente', recent);
 
       // 2. SÉRIES (The Bear, Loki, etc.)
       if (state.series.length > 0) {
-        addCarousel(container, '📺 Séries & Temporadas', state.series);
+        addCarousel(container, 'Séries e Temporadas', state.series);
       }
 
       // 2.5 TV AO VIVO EM DESTAQUE NA HOME
@@ -12703,7 +14028,7 @@ function escapeHtml(str) {
           .sort((a, b) => (b.rating || 0) - (a.rating || 0))
           .slice(0, 16);
         if (topRated.length >= 3) {
-          addCarousel(container, '⭐ Obras-Primas: Top IMDb da Sua Coleção', topRated);
+          addCarousel(container, 'Obras-Primas — Top IMDb', topRated);
         }
 
         // 1.2 PLAYLIST SAZONAL INTELIGENTE (Baseada no mês do ano)
@@ -12711,22 +14036,22 @@ function escapeHtml(str) {
         let seasonalTitle = '';
         let seasonalItems = [];
         if (curMonth === 8 || curMonth === 9) { // Setembro / Outubro: Halloween
-          seasonalTitle = '🎃 Especial Terror & Suspense: Temporada de Halloween';
+          seasonalTitle = 'Especial Terror e Suspense';
           seasonalItems = state.movies.filter(m => {
             const g = (m.genres || []).map(x => (x || '').toLowerCase());
             return g.includes('terror') || g.includes('suspense') || g.includes('mistério') || g.includes('thriller');
           });
         } else if (curMonth === 10 || curMonth === 11) { // Novembro / Dezembro: Fim de Ano
-          seasonalTitle = '🎄 Especial Fim de Ano: Clássicos Familiares & Animações';
+          seasonalTitle = 'Clássicos Familiares e Animações';
           seasonalItems = state.movies.filter(m => {
             const g = (m.genres || []).map(x => (x || '').toLowerCase());
             return g.includes('família') || g.includes('animação') || g.includes('comédia');
           });
         } else if (curMonth === 0 || curMonth === 1 || curMonth === 2) { // Jan / Fev / Mar: Oscar
-          seasonalTitle = '🎖️ Temporada de Premiações: Aclamados pela Crítica';
+          seasonalTitle = 'Temporada de Premiações — Aclamados';
           seasonalItems = state.movies.filter(m => (m.rating || 0) >= 7.8);
         } else if (curMonth === 5 || curMonth === 6) { // Junho / Julho: Férias & Blockbusters
-          seasonalTitle = '🍿 Pipoca de Férias: Blockbusters & Grandes Aventuras';
+          seasonalTitle = 'Blockbusters e Grandes Aventuras';
           seasonalItems = state.movies.filter(m => {
             const g = (m.genres || []).map(x => (x || '').toLowerCase());
             return g.includes('ação') || g.includes('aventura') || g.includes('ficção científica');
@@ -12742,7 +14067,7 @@ function escapeHtml(str) {
           .filter(m => m.franchise && m.franchise.toLowerCase().includes('marvel'))
           .sort((a, b) => (a.sequence || 99) - (b.sequence || 99));
         if (marvelItems.length > 0) {
-          addMarvelCarousel(container, '⚡ Universo Marvel (MCU)', marvelItems);
+          addMarvelCarousel(container, 'Universo Marvel (MCU)', marvelItems);
         }
 
         // 3.1 SAGAS EM ORDEM DE LANÇAMENTO (Star Wars) E CRONOLÓGICA (Tolkien)
@@ -12751,14 +14076,14 @@ function escapeHtml(str) {
           .sort((a, b) => (a.year || 0) - (b.year || 0))
           .map((item, idx) => ({ ...item, displaySequence: idx + 1 }));
         if (starWarsItems.length >= 2) {
-          addCarousel(container, '🌌 Saga Star Wars (Ordem de Lançamento)', starWarsItems, true);
+          addCarousel(container, 'Saga Star Wars (Ordem de Lançamento)', starWarsItems, true);
         }
 
         const tolkienItems = state.movies
           .filter(m => m.franchise && (m.franchise.toLowerCase().includes('senhor dos anéis') || m.franchise.toLowerCase().includes('hobbit')))
           .sort((a, b) => (a.sequence || a.year || 0) - (b.sequence || b.year || 0));
         if (tolkienItems.length >= 2) {
-          addCarousel(container, '💍 Terra-Média: O Senhor dos Anéis & O Hobbit', tolkienItems, true);
+          addCarousel(container, 'Terra-Média — O Senhor dos Anéis e O Hobbit', tolkienItems, true);
         }
 
         // 4. GRANDES FRANQUIAS
@@ -12770,11 +14095,11 @@ function escapeHtml(str) {
           !m.franchise.toLowerCase().includes('hobbit')
         );
         if (sagas.length > 0) {
-          addCarousel(container, '🏆 Outras Franquias & Sagas', sagas);
+          addCarousel(container, 'Outras Franquias e Sagas', sagas);
         }
 
         // 5. TODOS OS FILMES
-        addCarousel(container, '🎬 Catálogo Completo de Longas-Metragens', state.movies.slice(0, 24));
+        addCarousel(container, 'Catálogo de Longas-Metragens', state.movies.slice(0, 24));
       };
 
       if (document.body.classList.contains('is-tv')) {
@@ -13142,66 +14467,72 @@ function escapeHtml(str) {
       container.innerHTML = `
         <div class="onboarding-container">
           <div class="onboarding-hero">
-            <span class="onboarding-badge">🚀 Guia Inicial</span>
-            <h1 class="onboarding-title">Bem-vindo ao CineLocal!</h1>
+            <span class="onboarding-badge">Guia inicial</span>
+            <h1 class="onboarding-title">Bem-vindo ao CineLocal</h1>
             <p class="onboarding-subtitle">
-              Sua central particular de streaming doméstico de alta performance está pronta. 
-              Siga os 3 passos simples abaixo para adicionar seus filmes ou séries:
+              Sua central particular de streaming doméstico está pronta.
+              Siga os 3 passos abaixo para adicionar seus filmes ou séries.
             </p>
           </div>
 
           <div class="onboarding-steps">
             <div class="onboarding-card">
               <div class="onboarding-step-num">1</div>
-              <h3>Coloque suas Mídias</h3>
-              <p>Adicione qualquer arquivo de vídeo (MP4, MKV, AVI, WebM) e legendas .srt nas pastas de mídia do projeto:</p>
+              <h3>Coloque suas mídias</h3>
+              <p>Adicione arquivos de vídeo (MP4, MKV, AVI, WebM) e legendas .srt nas pastas do projeto:</p>
               <div class="onboarding-code">media/filmes/Nome do Filme (Ano)/<br>media/series/Nome da Serie/Season 01/</div>
             </div>
 
             <div class="onboarding-card">
               <div class="onboarding-step-num">2</div>
-              <h3>Atualize o Catálogo</h3>
-              <p>Dê dois cliques no atalho na raiz para escanear a pasta, indexar resoluções, áudio, sinopses e capas:</p>
-              <div class="onboarding-code">Duplo clique em: Atualizar Catalogo.bat<br>ou execute: python app/atualizar_catalogo.py</div>
+              <h3>Atualize o catálogo</h3>
+              <p>Execute o atualizador na raiz para indexar resoluções, áudio, sinopses e capas:</p>
+              <div class="onboarding-code">Atualizar Catalogo.bat<br>python app/atualizar_catalogo.py</div>
             </div>
 
             <div class="onboarding-card">
               <div class="onboarding-step-num">3</div>
-              <h3>Dê o Play e Relaxe!</h3>
-              <p>Recarregue a página no seu navegador para assistir com amplificador de volume de até 200% ou acesse da sua Smart TV.</p>
-              <div class="onboarding-code">Smart TV / Celular: Iniciar Servidor (TV e Celular).bat</div>
+              <h3>Assista em qualquer tela</h3>
+              <p>Recarregue a página para assistir no computador, celular ou pela Smart TV na rede local.</p>
+              <div class="onboarding-code">Iniciar Servidor (TV e Celular).bat</div>
             </div>
           </div>
 
-          <h3 style="font-size: 1.05rem; color: var(--text-muted); margin-bottom: 16px; text-transform: uppercase; letter-spacing: 0.5px;">
-            Recursos Opcionais & Melhorias
+          <h3 style="font-size: 15px; font-weight: 600; color: var(--text-secondary); margin-bottom: 14px;">
+            Recursos opcionais e melhorias
           </h3>
 
           <div class="onboarding-optional-grid">
             <div class="optional-feature-card">
-              <div class="optional-icon">🔊</div>
+              <div class="optional-icon">
+                <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round"><polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"/><path d="M19.07 4.93a10 10 0 0 1 0 14.14"/></svg>
+              </div>
               <div class="optional-content">
                 <h4>FFmpeg (Opcional)</h4>
-                <p>Identifica automaticamente faixas de áudio dublado/legendado e canais avançados. Se não tiver, o CineLocal usa detecção rápida.</p>
-                <a href="https://ffmpeg.org/download.html" target="_blank" rel="noopener" class="optional-link">Baixar FFmpeg Oficial ➔</a>
+                <p>Identifica automaticamente faixas de áudio dublado, legendado e canais avançados.</p>
+                <a href="https://ffmpeg.org/download.html" target="_blank" rel="noopener" class="optional-link">Baixar FFmpeg oficial</a>
               </div>
             </div>
 
             <div class="optional-feature-card">
-              <div class="optional-icon">🍿</div>
+              <div class="optional-icon">
+                <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round"><polygon points="5 3 19 12 5 21 5 3"/></svg>
+              </div>
               <div class="optional-content">
                 <h4>VLC Media Player (Opcional)</h4>
-                <p>Permite abrir vídeos com formatos avançados de cinema (TrueHD, DTS-HD, AC3 7.1) em 1 clique. O player web nativo é o padrão.</p>
-                <a href="https://www.videolan.org/vlc/" target="_blank" rel="noopener" class="optional-link">Baixar VLC Oficial ➔</a>
+                <p>Abre vídeos com formatos de cinema (TrueHD, DTS-HD, AC3 7.1) em um clique no desktop.</p>
+                <a href="https://www.videolan.org/vlc/" target="_blank" rel="noopener" class="optional-link">Baixar VLC oficial</a>
               </div>
             </div>
 
             <div class="optional-feature-card">
-              <div class="optional-icon">⚡</div>
+              <div class="optional-icon">
+                <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round"><polygon points="13 2 3 14 12 14 11 22 21 10 12 10 13 2"/></svg>
+              </div>
               <div class="optional-content">
                 <h4>Universo Marvel (MCU)</h4>
-                <p>Ao adicionar produções da Marvel Studios, o CineLocal ativa automaticamente o Carrossel Cronológico e o Rastreador Canônico do MCU.</p>
-                <span style="font-size: 0.8rem; color: var(--text-muted);">Ativação automática por detecção</span>
+                <p>Ao adicionar produções da Marvel Studios, o Carrossel Cronológico e o Rastreador MCU são ativados automaticamente.</p>
+                <span style="font-size: 12.5px; color: var(--text-muted);">Ativação automática por detecção</span>
               </div>
             </div>
           </div>
@@ -16802,7 +18133,7 @@ function escapeHtml(str) {
       const textEl = document.getElementById('tvFocusBeaconText');
       const cardTitle = el.querySelector ? (el.querySelector('.card-hover-title') || el.querySelector('.card-title')) : null;
       const label = cardTitle ? cardTitle.innerText : (el.innerText || el.title || 'Selecionado');
-      if (textEl) textEl.innerText = `🎮 ${label.length > 28 ? label.substring(0, 26) + '...' : label}`;
+      if (textEl) textEl.innerText = label.length > 28 ? label.substring(0, 26) + '...' : label;
       beacon.style.display = 'flex';
       if (tvBeaconTimeout) clearTimeout(tvBeaconTimeout);
       tvBeaconTimeout = setTimeout(() => {

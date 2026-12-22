@@ -2,21 +2,25 @@
 <html lang="pt-BR">
 <head>
   <meta charset="UTF-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
   <title>CineLocal • Controle Remoto</title>
-  <link rel="icon" href="data:image/svg+xml,<svg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 100 100%22><text y=%22.9em%22 font-size=%2290%22>📱</text></svg>">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Plus+Jakarta+Sans:wght@600;700;800&display=swap" rel="stylesheet">
   <style>
     :root {
-      --bg: #0b0e14;
-      --card-bg: #141923;
+      color-scheme: dark;
+      --bg: #08090c;
+      --card-bg: #111318;
       --card-border: rgba(255, 255, 255, 0.08);
       --primary: #e50914;
-      --primary-hover: #f40612;
-      --text: #f8fafc;
-      --text-muted: #94a3b8;
-      --btn-bg: #1a2232;
+      --primary-hover: #f41823;
+      --text: #f4f5f7;
+      --text-muted: #8a91a0;
+      --btn-bg: #171a22;
       --btn-active: #e50914;
       --btn-border: rgba(255, 255, 255, 0.1);
+      --ease-out: cubic-bezier(0.23, 1, 0.32, 1);
     }
 
     * {
@@ -29,16 +33,16 @@
     }
 
     body {
-      background: radial-gradient(circle at 50% 20%, #171f2f 0%, var(--bg) 80%);
+      background: var(--bg);
       color: var(--text);
-      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+      font-family: "Inter", -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
       min-height: 100vh;
       min-height: 100dvh;
       display: flex;
       flex-direction: column;
       align-items: center;
       justify-content: space-between;
-      padding: 16px 16px 24px;
+      padding: max(16px, env(safe-area-inset-top)) 16px max(24px, env(safe-area-inset-bottom));
       overflow-x: hidden;
       touch-action: manipulation;
     }
@@ -50,21 +54,21 @@
       display: flex;
       justify-content: space-between;
       align-items: center;
-      padding: 8px 12px;
-      background: rgba(20, 25, 35, 0.7);
-      backdrop-filter: blur(12px);
+      padding: 10px 14px;
+      background: var(--card-bg);
       border: 1px solid var(--card-border);
-      border-radius: 16px;
+      border-radius: 14px;
       margin-bottom: 12px;
     }
 
     .brand {
       display: flex;
       align-items: center;
-      gap: 8px;
+      gap: 9px;
+      font-family: "Plus Jakarta Sans", sans-serif;
       font-size: 1.05rem;
       font-weight: 800;
-      letter-spacing: -0.5px;
+      letter-spacing: -0.02em;
     }
 
     .brand span {
@@ -150,12 +154,12 @@
     /* D-PAD CIRCULAR GIGANTE TOUCH */
     .dpad-container {
       position: relative;
-      width: 250px;
-      height: 250px;
+      width: 256px;
+      height: 256px;
       border-radius: 50%;
-      background: linear-gradient(145deg, #1b2230, #11151f);
-      box-shadow: 0 12px 30px rgba(0, 0, 0, 0.6), inset 0 2px 4px rgba(255, 255, 255, 0.08);
-      border: 2px solid rgba(255, 255, 255, 0.08);
+      background: linear-gradient(145deg, #171a23, #0e1015);
+      box-shadow: 0 18px 40px rgba(0, 0, 0, 0.65), inset 0 1px 1px rgba(255, 255, 255, 0.08);
+      border: 1px solid rgba(255, 255, 255, 0.1);
       display: flex;
       align-items: center;
       justify-content: center;
@@ -218,18 +222,18 @@
       width: 96px;
       height: 96px;
       border-radius: 50%;
-      background: linear-gradient(145deg, #242c3d, #161b26);
-      box-shadow: 0 6px 16px rgba(0, 0, 0, 0.5), inset 0 1px 2px rgba(255, 255, 255, 0.15);
-      border: 2px solid rgba(255, 255, 255, 0.12);
+      background: linear-gradient(145deg, #212531, #14171f);
+      box-shadow: 0 8px 20px rgba(0, 0, 0, 0.55), inset 0 1px 1px rgba(255, 255, 255, 0.12);
+      border: 1px solid rgba(255, 255, 255, 0.14);
       color: #fff;
-      font-size: 1.15rem;
+      font-size: 1.1rem;
       font-weight: 800;
       display: flex;
       align-items: center;
       justify-content: center;
       cursor: pointer;
       z-index: 2;
-      transition: all 0.1s ease;
+      transition: transform 140ms var(--ease-out), background-color 140ms var(--ease-out), border-color 140ms var(--ease-out);
     }
 
     .dpad-center:active {
@@ -651,11 +655,15 @@
   <!-- HEADER -->
   <header class="header">
     <div class="brand">
-      🍿 Cine<span>Local</span>
+      <svg width="22" height="22" viewBox="0 0 24 24" fill="none" aria-hidden="true">
+        <rect x="2" y="4" width="20" height="16" rx="3.5" stroke="#e50914" stroke-width="2.1"/>
+        <polygon points="10 8.5 16.5 12 10 15.5 10 8.5" fill="#f4f5f7"/>
+      </svg>
+      <span>Cine<span>Local</span></span>
     </div>
     <div style="display: flex; align-items: center; gap: 8px;">
-      <div id="targetBadgeWrapper" style="font-size: 11px; padding: 3px 8px; border-radius: 12px; background: rgba(245, 158, 11, 0.15); border: 1px solid rgba(245, 158, 11, 0.3); color: #fbbf24; cursor: pointer; display: flex; align-items: center; gap: 4px;" onclick="promptChangeTargetScreen()" title="Clique para parear com uma tela específica">
-        <span>🎯</span> <strong id="targetScreenDisplay">Carregando...</strong>
+      <div id="targetBadgeWrapper" style="font-size: 11px; padding: 4px 10px; border-radius: 999px; background: rgba(255, 255, 255, 0.06); border: 1px solid rgba(255, 255, 255, 0.14); color: #f4f5f7; cursor: pointer; display: flex; align-items: center; gap: 5px;" onclick="promptChangeTargetScreen()" title="Clique para parear com uma tela específica">
+        <strong id="targetScreenDisplay">Carregando...</strong>
       </div>
       <div id="statusBadge" class="status-badge">
         <div class="status-dot"></div>
@@ -667,10 +675,12 @@
   <!-- SELETOR DE ABAS DO CONTROLE (ISSUE #1) -->
   <div class="tabs-nav">
     <button id="tabBtnDpad" class="tab-btn active" onclick="switchRemoteTab('dpad')">
-      <span>🎮</span> Controle Remoto
+      <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.85" stroke-linecap="round"><rect x="6" y="2" width="12" height="20" rx="2"/><line x1="12" y1="18" x2="12.01" y2="18"/></svg>
+      Controle Remoto
     </button>
     <button id="tabBtnCatalog" class="tab-btn" onclick="switchRemoteTab('catalog')">
-      <span>🎬</span> Explorar Catálogo
+      <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.85" stroke-linecap="round"><rect x="2" y="3" width="20" height="18" rx="2"/><line x1="7" y1="3" x2="7" y2="21"/><line x1="17" y1="3" x2="17" y2="21"/></svg>
+      Explorar Catálogo
     </button>
   </div>
 
@@ -836,7 +846,9 @@
       </button>
 
       <button class="btn-tile" data-action="sleep_timer" title="Alternar Modo Soneca (15m, 30m, 45m, 60m)">
-        <span style="font-size: 18px;">🌙</span>
+        <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round">
+          <path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z"></path>
+        </svg>
         Soneca
       </button>
 
@@ -848,7 +860,10 @@
       </button>
 
       <button class="btn-tile" data-action="ambilight_toggle" title="Ligar/Desligar Luz Ambiente Ambilight">
-        <span style="font-size: 18px;">🌈</span>
+        <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round">
+          <circle cx="12" cy="12" r="4"></circle>
+          <path d="M12 2v2M12 20v2M4.93 4.93l1.41 1.41M17.66 17.66l1.41 1.41M2 12h2M20 12h2M4.93 19.07l1.41-1.41M17.66 6.34l1.41-1.41"></path>
+        </svg>
         Ambilight
       </button>
     </div>
