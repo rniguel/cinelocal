@@ -1,6 +1,7 @@
 # -*- coding: utf-8 -*-
 import gzip
 import http.client
+import io
 import json
 import os
 import sys
@@ -9,6 +10,7 @@ import threading
 import time
 import unittest
 import urllib.error
+import urllib.parse
 import urllib.request
 from unittest import mock
 
@@ -19,6 +21,7 @@ if APP_DIR not in sys.path:
 
 import servidor  # noqa: E402
 import tools_manager  # noqa: E402
+import m3u_catalog  # noqa: E402
 
 
 class CineLocalServerSecurityAndStabilityTests(unittest.TestCase):
@@ -421,6 +424,245 @@ class CineLocalServerSecurityAndStabilityTests(unittest.TestCase):
         with mock.patch("builtins.open", side_effect=AssertionError("should reflect updated memory cache")):
             third = servidor.load_user_state()
         self.assertIn("cached-fav-test", third["favorites"])
+
+    def test_10_m3u_vod_parser_and_large_scale(self):
+        sample_m3u = (
+            "\ufeff#EXTM3U\n"
+            '#EXTINF:-1 tvg-logo="https://img.example.com/inter.jpg" group-title="Filmes | Ficção Científica",Interestelar (2014) [4K] [DUAL]\n'
+            '#EXTVLCOPT:http-user-agent=CustomPlayer/1.0\n'
+            '#EXTVLCOPT:http-referrer=https://ref.example.com/\n'
+            "https://cdn.example.com/movies/interstellar.mp4\n"
+            "\n"
+            '#EXTINF:-1 tvg-logo="https://img.example.com/matrix.jpg" group-title="Filmes | Ação",Matrix (1999) [1080p] [LEG]\n'
+            "https://cdn.example.com/movies/matrix.m3u8|User-Agent=PipeAgent/2.0&Referer=https://pipe.example.com/\n"
+            "\n"
+            '#EXTINF:-1 group-title="Filmes",Arquivo Local Invalido\n'
+            "file:///C:/videos/local.mp4\n"
+            "\n"
+            '#EXTINF:-1 tvg-logo="https://img.example.com/loki.jpg" group-title="Séries | Marvel",Loki S01E01 - Glorioso Propósito\n'
+            "https://cdn.example.com/series/loki_s01e01.mp4\n"
+            '#EXTINF:-1 tvg-logo="https://img.example.com/loki.jpg" group-title="Séries | Marvel",Loki 1x02 - A Variante\n'
+            "https://cdn.example.com/series/loki_s01e02.mp4\n"
+            '#EXTINF:-1 tvg-logo="https://img.example.com/loki.jpg" group-title="Séries | Marvel",Loki Temporada 2 Episódio 1\n'
+            "https://cdn.example.com/series/loki_s02e01.mkv\n"
+        )
+        parsed = m3u_catalog.parse_m3u_vod(sample_m3u, playlist_id="pl_test", playlist_name="Teste VOD")
+        self.assertEqual(parsed["movieCount"], 2)
+        self.assertEqual(parsed["seriesCount"], 1)
+        self.assertEqual(parsed["episodeCount"], 3)
+        self.assertEqual(parsed["skippedCount"], 1)
+
+        m1, m2 = parsed["movies"]
+        self.assertEqual(m1["title"], "Interestelar")
+        self.assertEqual(m1["year"], 2014)
+        self.assertEqual(m1["resolution"], "4K")
+        self.assertEqual(m1["audio"], "DUAL")
+        self.assertEqual(m1["format"], "MP4")
+        self.assertEqual(m1["userAgent"], "CustomPlayer/1.0")
+        self.assertEqual(m1["referer"], "https://ref.example.com/")
+        self.assertIn("Ficção Científica", m1["genres"])
+        self.assertTrue(m1["isM3u"])
+
+        self.assertEqual(m2["title"], "Matrix")
+        self.assertEqual(m2["format"], "HLS")
+        self.assertEqual(m2["userAgent"], "PipeAgent/2.0")
+        self.assertEqual(m2["referer"], "https://pipe.example.com/")
+
+        s1 = parsed["series"][0]
+        self.assertEqual(s1["title"], "Loki")
+        self.assertEqual(s1["totalSeasons"], 2)
+        self.assertEqual(s1["totalEpisodes"], 3)
+        self.assertEqual(s1["seasons"][0]["seasonNumber"], 1)
+        self.assertEqual([e["episodeNumber"] for e in s1["seasons"][0]["episodes"]], [1, 2])
+        self.assertEqual(s1["seasons"][1]["seasonNumber"], 2)
+
+        # Escala: 2.000 filmes + 500 episódios de séries
+        lines = ["#EXTM3U"]
+        for i in range(2000):
+            lines.append(f'#EXTINF:-1 group-title="Filmes | Ação",Filme Teste {i} ({2000 + (i % 25)}) [1080p]')
+            lines.append(f"https://cdn.example.com/vod/m_{i}.mp4")
+        for s_idx in range(100):
+            for ep_idx in range(1, 6):
+                lines.append(f'#EXTINF:-1 group-title="Séries",Serie {s_idx} S01E{ep_idx:02d}')
+                lines.append(f"https://cdn.example.com/vod/s_{s_idx}_e_{ep_idx}.mp4")
+
+        t0 = time.monotonic()
+        big_parsed = m3u_catalog.parse_m3u_vod("\n".join(lines), playlist_id="pl_big", playlist_name="Grande")
+        elapsed = time.monotonic() - t0
+        self.assertEqual(big_parsed["movieCount"], 2000)
+        self.assertEqual(big_parsed["seriesCount"], 100)
+        self.assertEqual(big_parsed["episodeCount"], 500)
+        self.assertLess(elapsed, 2.0)
+
+    def test_11_m3u_vod_api_catalog_merge_ssrf_and_static_protection(self):
+        # Garante catalog.json base limpo
+        with open(os.path.join(self.data_dir, "catalog.json"), "w", encoding="utf-8") as f:
+            json.dump({"catalog": [], "movies": [], "series": []}, f)
+        servidor.invalidate_catalog_cache()
+
+        # 1. SSRF via URL em /api/m3u/import deve ser bloqueado (403)
+        for bad_url in ("http://127.0.0.1:8000/secret.m3u8", "file:///C:/Windows/win.ini"):
+            st, _, data = self.request("POST", "/api/m3u/import", body={"name": "SSRF", "url": bad_url})
+            self.assertEqual(st, 403, f"Esperado 403 para {bad_url}, obteve {st}")
+
+        # 2. M3U sem URLs válidas -> 400
+        st, _, data = self.request("POST", "/api/m3u/import", body={"name": "Vazia", "content": "#EXTM3U\n#EXTINF:-1,Nada\nfile:///x.mp4\n"})
+        self.assertEqual(st, 400)
+
+        # 3. Importação de lista válida via conteúdo JSON e via streaming raw (/api/m3u/import_file)
+        m3u_text = (
+            "#EXTM3U\n"
+            '#EXTINF:-1 tvg-logo="https://img.example.com/a.jpg" group-title="FILMES | Drama",Filme M3U Teste (2022) [1080p]\n'
+            "https://cdn.example.com/filme_teste.mp4\n"
+            '#EXTINF:-1 tvg-logo="https://img.example.com/b.jpg" group-title="FILMES | Legendados",Outro Filme [4K]\n'
+            "https://cdn.example.com/outro_filme.mp4\n"
+            '#EXTINF:-1 tvg-logo="https://img.example.com/s.jpg" group-title="SÉRIES | NETFLIX",Show M3U Teste S01E01\n'
+            "https://cdn.example.com/show_s01e01.m3u8\n"
+            '#EXTINF:-1 tvg-logo="https://img.example.com/s.jpg" group-title="SÉRIES | NETFLIX",Show M3U Teste S01E02\n'
+            "https://cdn.example.com/show_s01e02.m3u8\n"
+        )
+        st, _, resp_bytes = self.request("POST", "/api/m3u/import", body={"name": "Lista Pessoal", "content": m3u_text})
+        self.assertEqual(st, 200)
+        res_json = json.loads(resp_bytes)
+        self.assertEqual(res_json["status"], "ok")
+        self.assertEqual(res_json["counts"]["movieCount"], 2)
+        self.assertEqual(res_json["counts"]["seriesCount"], 1)
+        self.assertEqual(res_json["counts"]["episodeCount"], 2)
+        pl_id = res_json["playlist"]["id"]
+
+        # 3.1 Upload streaming raw via /api/m3u/import_file
+        raw_m3u = (
+            "#EXTM3U\n"
+            '#EXTINF:-1 group-title="FILMES | Ação",Stream Raw (2025) [4K]\n'
+            "https://cdn.example.com/raw_movie.mp4\n"
+        )
+        st_raw, _, raw_bytes = self.request(
+            "POST",
+            "/api/m3u/import_file?name=Lista%20Raw",
+            body=raw_m3u,
+            headers={"Content-Type": "application/octet-stream"},
+        )
+        self.assertEqual(st_raw, 200)
+        raw_json = json.loads(raw_bytes)
+        self.assertEqual(raw_json["counts"]["movieCount"], 1)
+        pl_raw_id = raw_json["playlist"]["id"]
+
+        # 4. Banco SQLite m3u_vod.db NÃO pode ser exposto via rota estática
+        st_static, _, _ = self.request("GET", "/app/data/m3u_vod.db")
+        self.assertEqual(st_static, 403)
+
+        # 5. GET /api/m3u/playlists retorna resumo sem vazar URL completa
+        st_list, _, list_bytes = self.request("GET", "/api/m3u/playlists")
+        self.assertEqual(st_list, 200)
+        list_json = json.loads(list_bytes)
+        self.assertEqual(len(list_json["playlists"]), 2)
+        self.assertNotIn("sourceUrl", list_json["playlists"][0])
+
+        # 6. GET /api/filmes permanece leve e traz m3uStats
+        st_cat, hdrs_cat, cat_bytes = self.request("GET", "/api/filmes", headers={"Accept-Encoding": "gzip"})
+        self.assertEqual(st_cat, 200)
+        hdrs_cat_low = {k.lower(): v for k, v in hdrs_cat.items()}
+        if hdrs_cat_low.get("content-encoding") == "gzip":
+            cat_bytes = gzip.decompress(cat_bytes)
+        cat_json = json.loads(cat_bytes)
+        self.assertEqual(len(cat_json["movies"]), 0)
+        self.assertEqual(cat_json["m3uStats"]["movieCount"], 3)
+        self.assertEqual(cat_json["m3uStats"]["seriesCount"], 1)
+
+        # 7. Browse paginado SQLite, grupos, home e lazy-load de série com episódios
+        st_br, _, br_bytes = self.request("GET", "/api/m3u/browse?type=movie&page=1&limit=2&q=Filme")
+        self.assertEqual(st_br, 200)
+        br_json = json.loads(br_bytes)
+        self.assertEqual(br_json["total"], 3)
+        self.assertEqual(len(br_json["items"]), 2)
+        self.assertTrue(br_json["hasMore"])
+
+        st_br2, _, br2_bytes = self.request("GET", "/api/m3u/browse?type=movie&page=1&limit=10&q=Outro")
+        self.assertEqual(st_br2, 200)
+        self.assertEqual(json.loads(br2_bytes)["total"], 1)
+
+        st_all, _, all_bytes = self.request("GET", "/api/m3u/browse?type=all&page=1&limit=10&q=Show")
+        self.assertEqual(st_all, 200)
+        all_json = json.loads(all_bytes)
+        self.assertEqual(all_json["total"], 1)
+        ser_card = all_json["items"][0]
+        self.assertEqual(ser_card["type"], "series")
+        self.assertFalse(ser_card["episodesLoaded"])
+        self.assertEqual(ser_card["seasons"], [])
+
+        st_item, _, item_bytes = self.request("GET", f"/api/m3u/item?id={ser_card['id']}")
+        self.assertEqual(st_item, 200)
+        item_json = json.loads(item_bytes)["item"]
+        self.assertTrue(item_json["episodesLoaded"])
+        self.assertEqual(len(item_json["seasons"]), 1)
+        self.assertEqual(len(item_json["seasons"][0]["episodes"]), 2)
+
+        st_grp, _, grp_bytes = self.request("GET", "/api/m3u/groups?type=movie")
+        self.assertEqual(st_grp, 200)
+        grp_json = json.loads(grp_bytes)["groups"]
+        self.assertTrue(any(g["label"] == "Legendados" for g in grp_json))
+
+        st_home, _, home_bytes = self.request("GET", "/api/m3u/home")
+        self.assertEqual(st_home, 200)
+        home_json = json.loads(home_bytes)
+        self.assertEqual(home_json["totals"]["movieCount"], 3)
+
+        # 8. Remoção das listas atualiza imediatamente browse e /api/filmes
+        st_del, _, del_bytes = self.request("POST", "/api/m3u/delete", body={"id": pl_id})
+        self.assertEqual(st_del, 200)
+        self.assertEqual(json.loads(del_bytes)["removed"], 1)
+        st_del2, _, _ = self.request("POST", "/api/m3u/delete", body={"id": pl_raw_id})
+        self.assertEqual(st_del2, 200)
+
+        st_cat2, _, cat_bytes2 = self.request("GET", "/api/filmes")
+        self.assertEqual(st_cat2, 200)
+        cat_json2 = json.loads(cat_bytes2)
+        self.assertEqual(cat_json2["m3uStats"]["movieCount"], 0)
+        self.assertEqual(cat_json2["m3uStats"]["seriesCount"], 0)
+
+    def test_12_live_proxy_forwards_vod_range_headers(self):
+        class FakeResp(io.BytesIO):
+            def __init__(self, payload, status=206, headers=None, url="https://cdn.example.com/movie.mp4"):
+                super().__init__(payload)
+                self.status = status
+                self.headers = headers or {}
+                self._url = url
+
+            def geturl(self):
+                return self._url
+
+            def __enter__(self):
+                return self
+
+            def __exit__(self, exc_type, exc, tb):
+                return False
+
+        class FakeOpener:
+            def open(self, req, timeout=20):
+                return FakeResp(
+                    b"0123456789",
+                    status=206,
+                    headers={
+                        "Content-Type": "video/mp4",
+                        "Content-Range": "bytes 0-9/100",
+                        "Accept-Ranges": "bytes",
+                        "Content-Length": "10",
+                    },
+                )
+
+        with mock.patch.object(servidor, "is_safe_url", return_value=(True, "", 200)), \
+             mock.patch.object(servidor.urllib.request, "build_opener", return_value=FakeOpener()):
+            st, hdrs, body = self.request(
+                "GET",
+                "/api/live_proxy?url=" + urllib.parse.quote("https://cdn.example.com/movie.mp4", safe=""),
+                headers={"Range": "bytes=0-9"},
+            )
+            hdrs_low = {k.lower(): v for k, v in hdrs.items()}
+            self.assertEqual(st, 206)
+            self.assertEqual(body, b"0123456789")
+            self.assertEqual(hdrs_low.get("content-range"), "bytes 0-9/100")
+            self.assertEqual(hdrs_low.get("accept-ranges"), "bytes")
+            self.assertEqual(hdrs_low.get("content-type"), "video/mp4")
 
 
 if __name__ == "__main__":

@@ -36,6 +36,7 @@ if APP_DIR not in sys.path:
 
 from atualizar_catalogo import build_catalog, parse_srt
 from tools_manager import TOOLS_STATE, run_catalog_update, run_tmdb_enricher, run_audio_optimizer
+import m3u_catalog
 
 PORTABLE_VLC = os.path.join(APP_DIR, "vlc", "vlc.exe")
 SYSTEM_VLC = r"C:\Program Files\VideoLAN\VLC\vlc.exe"
@@ -980,6 +981,7 @@ CACHED_CATALOG_GZIP = None
 CACHED_CATALOG_ETAG = None
 _LAST_CATALOG_SCAN_TIME = 0
 _CATALOG_MTIME = 0
+_M3U_MTIME = 0
 
 _RUNTIME_CAP_LOCK = threading.Lock()
 _RUNTIME_CAP_CACHE = {"ts": 0.0, "data": None}
@@ -991,7 +993,7 @@ _IMAGE_EXTS = {'.jpg', '.jpeg', '.png', '.webp', '.ico', '.gif'}
 def clear_runtime_caches():
     """Limpa caches em memória do servidor (útil em testes ou após alterações externas)."""
     global _USER_STATE_CACHE, _USER_STATE_PATH, _USER_STATE_MTIME
-    global CACHED_CATALOG_DATA, CACHED_CATALOG_BYTES, CACHED_CATALOG_GZIP, CACHED_CATALOG_ETAG, _CATALOG_MTIME
+    global CACHED_CATALOG_DATA, CACHED_CATALOG_BYTES, CACHED_CATALOG_GZIP, CACHED_CATALOG_ETAG, _CATALOG_MTIME, _M3U_MTIME
     with USER_STATE_LOCK:
         _USER_STATE_CACHE = None
         _USER_STATE_PATH = None
@@ -1002,11 +1004,23 @@ def clear_runtime_caches():
         CACHED_CATALOG_GZIP = None
         CACHED_CATALOG_ETAG = None
         _CATALOG_MTIME = 0
+        _M3U_MTIME = 0
     with _RUNTIME_CAP_LOCK:
         _RUNTIME_CAP_CACHE["ts"] = 0.0
         _RUNTIME_CAP_CACHE["data"] = None
     with _STATIC_ASSET_LOCK:
         _STATIC_ASSET_CACHE.clear()
+
+def invalidate_catalog_cache():
+    """Invalida o cache do catálogo em memória (ex.: após importar ou remover lista M3U)."""
+    global CACHED_CATALOG_DATA, CACHED_CATALOG_BYTES, CACHED_CATALOG_GZIP, CACHED_CATALOG_ETAG, _CATALOG_MTIME, _M3U_MTIME
+    with CATALOG_LOCK:
+        CACHED_CATALOG_DATA = None
+        CACHED_CATALOG_BYTES = None
+        CACHED_CATALOG_GZIP = None
+        CACHED_CATALOG_ETAG = None
+        _CATALOG_MTIME = 0
+        _M3U_MTIME = 0
 
 def get_cached_capabilities(ttl_seconds=60):
     """Retorna capacidades de ambiente (VLC, FFmpeg, Node, IP LAN) com cache TTL para evitar I/O repetido."""
@@ -1079,27 +1093,70 @@ def get_cached_catalog_payload(force_refresh=False):
             _update_catalog_cache_blobs(CACHED_CATALOG_DATA)
         return CACHED_CATALOG_DATA, CACHED_CATALOG_BYTES, CACHED_CATALOG_GZIP, CACHED_CATALOG_ETAG
 
+def _merge_m3u_into_catalog(base_data):
+    """Anexa apenas contadores resumidos do banco SQLite M3U ao payload leve de /api/filmes."""
+    stats = m3u_catalog.get_vod_totals(DATA_DIR)
+    out = dict(base_data)
+    out["m3uStats"] = stats
+    return out
+
+def _fetch_m3u_url_to_file(target_url, dest_path, max_bytes=200 * 1024 * 1024):
+    """Baixa lista M3U/M3U8 remota via streaming para arquivo temporário com proteção SSRF e limite de tamanho."""
+    ok, err_msg, status_code = is_safe_url(target_url, allow_local_torrent=False)
+    if not ok:
+        return err_msg, status_code
+    req = urllib.request.Request(
+        target_url.strip(),
+        headers={
+            "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/126.0 Safari/537.36",
+            "Accept": "*/*",
+        },
+    )
+    opener = urllib.request.build_opener(SafeRedirectHandler())
+    total = 0
+    try:
+        with opener.open(req, timeout=45) as resp, open(dest_path, "wb") as out_f:
+            while True:
+                chunk = resp.read(256 * 1024)
+                if not chunk:
+                    break
+                total += len(chunk)
+                if total > max_bytes:
+                    return "Lista M3U8 excede o limite máximo de 200 MB", 413
+                out_f.write(chunk)
+        return None, 200
+    except urllib.error.URLError as e:
+        reason_str = str(getattr(e, "reason", e))
+        status = 403 if "BLOQUEADO:" in reason_str else 502
+        return f"Falha ao baixar lista M3U8: {reason_str}", status
+    except Exception as e:
+        return f"Falha ao baixar lista M3U8: {e}", 502
+
 def get_cached_catalog(force_refresh=False):
     """Carrega o catálogo compilado em cache na memória para resposta instantânea em < 2ms com proteção concorrente."""
-    global CACHED_CATALOG_DATA, _LAST_CATALOG_SCAN_TIME, _CATALOG_MTIME
+    global CACHED_CATALOG_DATA, _LAST_CATALOG_SCAN_TIME, _CATALOG_MTIME, _M3U_MTIME
     catalog_json_path = os.path.join(DATA_DIR, 'catalog.json')
     now = time.time()
     
     with CATALOG_LOCK:
+        current_m3u_mtime = m3u_catalog.get_store_mtime(DATA_DIR)
+
         # Se force_refresh foi solicitado recentemente (< 10s), reutiliza cache para prevenir DoS
-        if force_refresh and (now - _LAST_CATALOG_SCAN_TIME < 10) and CACHED_CATALOG_DATA is not None:
+        if force_refresh and (now - _LAST_CATALOG_SCAN_TIME < 10) and CACHED_CATALOG_DATA is not None and current_m3u_mtime <= _M3U_MTIME:
             return CACHED_CATALOG_DATA
             
-        # Se não for force_refresh e já tiver cache em memória, verifica se o arquivo em disco foi atualizado
+        # Se não for force_refresh e já tiver cache em memória, verifica se o arquivo em disco ou M3U foi atualizado
         if not force_refresh and CACHED_CATALOG_DATA is not None:
+            m3u_fresh = current_m3u_mtime <= _M3U_MTIME
             if os.path.exists(catalog_json_path):
                 try:
                     current_mtime = os.path.getmtime(catalog_json_path)
-                    if current_mtime <= _CATALOG_MTIME:
+                    if current_mtime <= _CATALOG_MTIME and m3u_fresh:
                         return CACHED_CATALOG_DATA
                 except Exception:
-                    return CACHED_CATALOG_DATA
-            else:
+                    if m3u_fresh:
+                        return CACHED_CATALOG_DATA
+            elif m3u_fresh:
                 return CACHED_CATALOG_DATA
 
         # Tenta carregar do arquivo catalog.json compilado sem re-escanear disco
@@ -1108,9 +1165,11 @@ def get_cached_catalog(force_refresh=False):
                 with open(catalog_json_path, 'r', encoding='utf-8') as f:
                     data = json.load(f)
                     if data and 'catalog' in data:
-                        CACHED_CATALOG_DATA = data
+                        merged = _merge_m3u_into_catalog(data)
+                        CACHED_CATALOG_DATA = merged
                         _CATALOG_MTIME = os.path.getmtime(catalog_json_path)
-                        _update_catalog_cache_blobs(data)
+                        _M3U_MTIME = current_m3u_mtime
+                        _update_catalog_cache_blobs(merged)
                         return CACHED_CATALOG_DATA
             except Exception:
                 pass
@@ -1119,16 +1178,19 @@ def get_cached_catalog(force_refresh=False):
         try:
             _LAST_CATALOG_SCAN_TIME = now
             data = build_catalog()
-            CACHED_CATALOG_DATA = data
+            merged = _merge_m3u_into_catalog(data)
+            CACHED_CATALOG_DATA = merged
             if os.path.exists(catalog_json_path):
                 _CATALOG_MTIME = os.path.getmtime(catalog_json_path)
-            _update_catalog_cache_blobs(data)
-            return data
+            _M3U_MTIME = current_m3u_mtime
+            _update_catalog_cache_blobs(merged)
+            return merged
         except Exception as e:
             log_event("⚠️", "CATÁLOGO", f"Erro ao compilar catálogo: {e}")
             if CACHED_CATALOG_DATA is not None:
                 return CACHED_CATALOG_DATA
-            fallback = {"catalog": [], "movies": [], "series": []}
+            fallback = _merge_m3u_into_catalog({"catalog": [], "movies": [], "series": []})
+            _M3U_MTIME = current_m3u_mtime
             _update_catalog_cache_blobs(fallback)
             return fallback
 
@@ -1583,9 +1645,7 @@ class CineLocalStreamingHandler(http.server.SimpleHTTPRequestHandler):
     def do_POST(self):
         client_ip = self.client_address[0]
         parsed = urllib.parse.urlparse(self.path)
-        
-        # Limite de segurança de payload (5 MB) contra DoS / OutOfMemory (Issue #12)
-        MAX_PAYLOAD_SIZE = 5 * 1024 * 1024
+
         try:
             content_length = int(self.headers.get('Content-Length', 0))
         except (ValueError, TypeError):
@@ -1595,9 +1655,71 @@ class CineLocalStreamingHandler(http.server.SimpleHTTPRequestHandler):
             self.send_error(400, "Content-Length inválido")
             return
 
+        # Upload streaming direto de arquivos .m3u/.m3u8 grandes (até 300 MB) sem carregar JSON na RAM
+        if parsed.path == '/api/m3u/import_file':
+            MAX_RAW_M3U_SIZE = 300 * 1024 * 1024
+            if content_length <= 0:
+                self.send_json({"status": "error", "message": "Arquivo vazio."}, status=400)
+                return
+            if content_length > MAX_RAW_M3U_SIZE:
+                log_event("⚠️", "SEGURANÇA", f"Upload M3U rejeitado de {client_ip}: {content_length} bytes (limite 300MB)")
+                self.send_json({"status": "error", "message": "Arquivo M3U8 excede o limite de 300 MB."}, status=413)
+                return
+
+            q_params = urllib.parse.parse_qs(parsed.query)
+            pl_name = (q_params.get('name', [''])[0] or '').strip() or "Minha Lista M3U8"
+            replace_id = (q_params.get('replaceId', [''])[0] or '').strip() or None
+
+            os.makedirs(DATA_DIR, exist_ok=True)
+            tmp_path = os.path.join(DATA_DIR, f".m3u_upload_{os.getpid()}_{threading.get_ident()}_{int(time.time() * 1000)}.tmp")
+            try:
+                remaining = content_length
+                with open(tmp_path, "wb") as out_f:
+                    while remaining > 0:
+                        chunk = self.rfile.read(min(256 * 1024, remaining))
+                        if not chunk:
+                            break
+                        out_f.write(chunk)
+                        remaining -= len(chunk)
+                if remaining > 0:
+                    self.send_json({"status": "error", "message": "Upload interrompido antes do fim."}, status=400)
+                    return
+
+                summary, counts = m3u_catalog.import_playlist_file(
+                    DATA_DIR,
+                    name=pl_name,
+                    file_path=tmp_path,
+                    source_type='file',
+                    replace_id=replace_id,
+                )
+                invalidate_catalog_cache()
+                log_event("📥", "M3U VOD", f"Arquivo '{summary['name']}' importado por {client_ip}: {counts['movieCount']} filmes, {counts['seriesCount']} séries ({counts['episodeCount']} eps)")
+                self.send_json({
+                    "status": "ok",
+                    "playlist": summary,
+                    "counts": counts,
+                    "playlists": m3u_catalog.list_playlists_summary(DATA_DIR),
+                })
+                return
+            except ValueError as e:
+                self.send_json({"status": "error", "message": str(e)}, status=400)
+                return
+            except Exception as e:
+                self.send_json({"status": "error", "message": f"Falha ao importar arquivo M3U8: {e}"}, status=500)
+                return
+            finally:
+                try:
+                    if os.path.exists(tmp_path):
+                        os.remove(tmp_path)
+                except OSError:
+                    pass
+
+        # Limite de segurança de payload (5 MB padrão; até 50 MB apenas para importação M3U/M3U8 via JSON)
+        MAX_PAYLOAD_SIZE = 50 * 1024 * 1024 if parsed.path == '/api/m3u/import' else 5 * 1024 * 1024
         if content_length > MAX_PAYLOAD_SIZE:
-            log_event("⚠️", "SEGURANÇA", f"Payload rejeitado de {client_ip}: {content_length} bytes (limite de 5MB excedido)")
-            self.send_error(413, "Payload Too Large: o corpo da requisição excede o limite máximo permitido de 5MB")
+            limit_mb = MAX_PAYLOAD_SIZE // (1024 * 1024)
+            log_event("⚠️", "SEGURANÇA", f"Payload rejeitado de {client_ip}: {content_length} bytes (limite de {limit_mb}MB excedido)")
+            self.send_error(413, f"Payload Too Large: o corpo da requisição excede o limite máximo permitido de {limit_mb}MB")
             return
 
         body = self.rfile.read(content_length) if content_length > 0 else b'{}'
@@ -1836,6 +1958,146 @@ class CineLocalStreamingHandler(http.server.SimpleHTTPRequestHandler):
             })
             return
 
+        # 5. Gerenciamento de Listas M3U / M3U8 VOD (Filmes e Séries)
+        if parsed.path == '/api/m3u/import':
+            if not isinstance(payload, dict):
+                self.send_json({"status": "error", "message": "Payload JSON inválido"}, status=400)
+                return
+            pl_name = str(payload.get('name', '') or '').strip()
+            raw_content = payload.get('content', '')
+            source_url = str(payload.get('url', '') or '').strip()
+            replace_id = payload.get('replaceId') or None
+
+            if isinstance(raw_content, str) and raw_content.strip():
+                try:
+                    summary, counts = m3u_catalog.import_playlist(
+                        DATA_DIR,
+                        name=pl_name or "Minha Lista M3U8",
+                        content=raw_content,
+                        source_type='file',
+                        replace_id=replace_id,
+                    )
+                except ValueError as e:
+                    self.send_json({"status": "error", "message": str(e)}, status=400)
+                    return
+                except Exception as e:
+                    self.send_json({"status": "error", "message": f"Falha ao processar lista M3U8: {e}"}, status=500)
+                    return
+            elif source_url:
+                if not pl_name:
+                    try:
+                        url_path = urllib.parse.urlparse(source_url).path
+                        pl_name = os.path.basename(url_path) or urllib.parse.urlparse(source_url).netloc or "Lista M3U8"
+                    except Exception:
+                        pl_name = "Lista M3U8"
+                os.makedirs(DATA_DIR, exist_ok=True)
+                tmp_path = os.path.join(DATA_DIR, f".m3u_url_{os.getpid()}_{threading.get_ident()}_{int(time.time() * 1000)}.tmp")
+                try:
+                    err_msg, err_status = _fetch_m3u_url_to_file(source_url, tmp_path)
+                    if err_msg:
+                        if err_status == 403:
+                            log_event("⚠️", "SEGURANÇA", f"SSRF bloqueado em /api/m3u/import: {source_url} ({err_msg})")
+                        self.send_json({"status": "error", "message": err_msg}, status=err_status)
+                        return
+                    summary, counts = m3u_catalog.import_playlist_file(
+                        DATA_DIR,
+                        name=pl_name or "Minha Lista M3U8",
+                        file_path=tmp_path,
+                        source_type='url',
+                        source_url=source_url,
+                        replace_id=replace_id,
+                    )
+                except ValueError as e:
+                    self.send_json({"status": "error", "message": str(e)}, status=400)
+                    return
+                except Exception as e:
+                    self.send_json({"status": "error", "message": f"Falha ao processar lista M3U8: {e}"}, status=500)
+                    return
+                finally:
+                    try:
+                        if os.path.exists(tmp_path):
+                            os.remove(tmp_path)
+                    except OSError:
+                        pass
+            else:
+                self.send_json({"status": "error", "message": "Envie o conteúdo do arquivo ou uma URL M3U/M3U8 válida."}, status=400)
+                return
+
+            invalidate_catalog_cache()
+            log_event("📥", "M3U VOD", f"Lista '{summary['name']}' importada por {client_ip}: {counts['movieCount']} filmes, {counts['seriesCount']} séries ({counts['episodeCount']} eps)")
+            self.send_json({
+                "status": "ok",
+                "playlist": summary,
+                "counts": counts,
+                "playlists": m3u_catalog.list_playlists_summary(DATA_DIR),
+            })
+            return
+
+        if parsed.path == '/api/m3u/delete':
+            if not isinstance(payload, dict):
+                self.send_json({"status": "error", "message": "Payload JSON inválido"}, status=400)
+                return
+            pl_id = str(payload.get('id', '') or '').strip()
+            delete_all = bool(payload.get('all', False))
+            if not delete_all and not pl_id:
+                self.send_json({"status": "error", "message": "Informe o ID da lista ou all=true."}, status=400)
+                return
+            removed = m3u_catalog.delete_playlist(DATA_DIR, playlist_id=pl_id or None, delete_all=delete_all)
+            invalidate_catalog_cache()
+            log_event("🗑️", "M3U VOD", f"{removed} lista(s) M3U removida(s) por {client_ip}")
+            self.send_json({
+                "status": "ok",
+                "removed": removed,
+                "playlists": m3u_catalog.list_playlists_summary(DATA_DIR),
+            })
+            return
+
+        if parsed.path == '/api/m3u/refresh':
+            if not isinstance(payload, dict):
+                self.send_json({"status": "error", "message": "Payload JSON inválido"}, status=400)
+                return
+            pl_id = str(payload.get('id', '') or '').strip()
+            if not pl_id:
+                self.send_json({"status": "error", "message": "Informe o ID da lista."}, status=400)
+                return
+            pl_name, source_url = m3u_catalog.get_playlist_source_url(DATA_DIR, pl_id)
+            if not source_url:
+                self.send_json({"status": "error", "message": "Esta lista foi importada de um arquivo local e não possui URL para atualização automática."}, status=400)
+                return
+            os.makedirs(DATA_DIR, exist_ok=True)
+            tmp_path = os.path.join(DATA_DIR, f".m3u_ref_{os.getpid()}_{threading.get_ident()}_{int(time.time() * 1000)}.tmp")
+            try:
+                err_msg, err_status = _fetch_m3u_url_to_file(source_url, tmp_path)
+                if err_msg:
+                    self.send_json({"status": "error", "message": err_msg}, status=err_status)
+                    return
+                summary, counts = m3u_catalog.import_playlist_file(
+                    DATA_DIR,
+                    name=pl_name or "Lista M3U8",
+                    file_path=tmp_path,
+                    source_type='url',
+                    source_url=source_url,
+                    replace_id=pl_id,
+                )
+            except ValueError as e:
+                self.send_json({"status": "error", "message": str(e)}, status=400)
+                return
+            finally:
+                try:
+                    if os.path.exists(tmp_path):
+                        os.remove(tmp_path)
+                except OSError:
+                    pass
+            invalidate_catalog_cache()
+            log_event("🔄", "M3U VOD", f"Lista '{summary['name']}' atualizada por {client_ip}")
+            self.send_json({
+                "status": "ok",
+                "playlist": summary,
+                "counts": counts,
+                "playlists": m3u_catalog.list_playlists_summary(DATA_DIR),
+            })
+            return
+
         self.send_error(404, 'Rota POST não encontrada')
 
     def handle_live_proxy(self, parsed, is_head=False):
@@ -1955,13 +2217,36 @@ class CineLocalStreamingHandler(http.server.SimpleHTTPRequestHandler):
                         )
                         return
 
-                # Segmento binário (.ts, .aac, .mp4, etc.)
+                # Segmento binário ou stream VOD (.ts, .aac, .mp4, .mkv, etc.)
+                url_path_low = (urllib.parse.urlparse(final_url).path or urllib.parse.urlparse(target_url).path).lower()
+                effective_ct = content_type
+                if not effective_ct or effective_ct.lower() == 'application/octet-stream':
+                    if url_path_low.endswith('.mp4'):
+                        effective_ct = 'video/mp4'
+                    elif url_path_low.endswith('.mkv'):
+                        effective_ct = 'video/x-matroska'
+                    elif url_path_low.endswith('.webm'):
+                        effective_ct = 'video/webm'
+                    elif url_path_low.endswith('.avi'):
+                        effective_ct = 'video/x-msvideo'
+                    elif not effective_ct:
+                        effective_ct = 'video/mp2t'
+
+                is_vod_range = (
+                    'Range' in self.headers
+                    or 'Content-Range' in resp.headers
+                    or url_path_low.endswith(('.mp4', '.mkv', '.webm', '.avi'))
+                )
                 self.send_response(resp.status)
-                self.send_header('Content-Type', content_type or 'video/mp2t')
+                self.send_header('Content-Type', effective_ct)
                 self.send_header('Access-Control-Allow-Origin', '*')
                 self.send_header('Access-Control-Allow-Methods', 'GET, OPTIONS, HEAD')
                 self.send_header('Access-Control-Allow-Headers', '*')
-                self.send_header('Cache-Control', 'public, max-age=3600')
+                self.send_header('Cache-Control', 'no-store' if is_vod_range else 'public, max-age=3600')
+                if 'Accept-Ranges' in resp.headers:
+                    self.send_header('Accept-Ranges', resp.headers['Accept-Ranges'])
+                if 'Content-Range' in resp.headers:
+                    self.send_header('Content-Range', resp.headers['Content-Range'])
                 if 'Content-Length' in resp.headers:
                     self.send_header('Content-Length', resp.headers['Content-Length'])
                 elif is_head:
@@ -2185,6 +2470,60 @@ class CineLocalStreamingHandler(http.server.SimpleHTTPRequestHandler):
                 return
             events = REMOTE_HUB.get_events_since(since_id)
             self.send_json({"events": events}, is_head=is_head)
+            return
+
+        # Listas M3U / M3U8 VOD importadas e consultas paginadas SQLite
+        if parsed.path == '/api/m3u/playlists':
+            self.send_json({"status": "ok", "playlists": m3u_catalog.list_playlists_summary(DATA_DIR)}, is_head=is_head)
+            return
+
+        if parsed.path == '/api/m3u/home':
+            self.send_json({"status": "ok", **m3u_catalog.get_home_carousels(DATA_DIR)}, is_head=is_head)
+            return
+
+        if parsed.path == '/api/m3u/groups':
+            q_params = urllib.parse.parse_qs(parsed.query)
+            item_type = q_params.get('type', ['movie'])[0]
+            self.send_json({"status": "ok", "groups": m3u_catalog.get_groups(DATA_DIR, item_type=item_type)}, is_head=is_head)
+            return
+
+        if parsed.path == '/api/m3u/browse':
+            q_params = urllib.parse.parse_qs(parsed.query)
+            item_type = q_params.get('type', ['movie'])[0]
+            try:
+                page = int(q_params.get('page', ['1'])[0])
+                limit = int(q_params.get('limit', ['60'])[0])
+            except (ValueError, TypeError):
+                page, limit = 1, 60
+            q_text = q_params.get('q', [''])[0]
+            group = q_params.get('group', [''])[0]
+            res_f = q_params.get('res', [''])[0]
+            audio_f = q_params.get('audio', [''])[0]
+            pl_f = q_params.get('playlist', [''])[0]
+            kids_only = q_params.get('kids', ['0'])[0] in ('1', 'true', 'True')
+            result = m3u_catalog.browse_vod(
+                DATA_DIR,
+                item_type=item_type,
+                page=page,
+                limit=limit,
+                q=q_text,
+                group=group,
+                res=res_f,
+                audio=audio_f,
+                playlist_id=pl_f,
+                kids_only=kids_only,
+            )
+            self.send_json({"status": "ok", **result}, is_head=is_head)
+            return
+
+        if parsed.path == '/api/m3u/item':
+            q_params = urllib.parse.parse_qs(parsed.query)
+            item_id = q_params.get('id', [''])[0].strip()
+            item = m3u_catalog.get_item_by_id(DATA_DIR, item_id)
+            if not item:
+                self.send_json({"status": "error", "message": "Item não encontrado"}, status=404, is_head=is_head)
+                return
+            self.send_json({"status": "ok", "item": item}, is_head=is_head)
             return
 
         # Estado global do usuário (Progresso, Favoritos e Assistidos)
