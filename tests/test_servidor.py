@@ -664,6 +664,237 @@ class CineLocalServerSecurityAndStabilityTests(unittest.TestCase):
             self.assertEqual(hdrs_low.get("accept-ranges"), "bytes")
             self.assertEqual(hdrs_low.get("content-type"), "video/mp4")
 
+    def test_13_m3u_fts5_search_and_resolve_endpoint(self):
+        # 1. FTS5 accent-insensitive search + cache invalidation on delete
+        m3u_fts = (
+            "#EXTM3U\n"
+            '#EXTINF:-1 group-title="FILMES | Ação",Missão Impossível [1080p]\n'
+            "https://cdn.example.com/acao1.mp4\n"
+            '#EXTINF:-1 group-title="FILMES | Ficção Científica",Duna Parte Dois (2024) [4K]\n'
+            "https://cdn.example.com/ficcao1.mp4\n"
+        )
+        st, _, resp_bytes = self.request("POST", "/api/m3u/import", body={"name": "FTS Teste", "content": m3u_fts})
+        self.assertEqual(st, 200)
+        pl_id = json.loads(resp_bytes)["playlist"]["id"]
+
+        st_a, _, b_a = self.request("GET", "/api/m3u/browse?type=movie&page=1&limit=10&q=acao")
+        self.assertEqual(st_a, 200)
+        j_a = json.loads(b_a)
+        self.assertEqual(j_a["total"], 1)
+        self.assertEqual(j_a["items"][0]["title"], "Missão Impossível")
+
+        st_f, _, b_f = self.request("GET", "/api/m3u/browse?type=movie&page=1&limit=10&q=ficcao")
+        self.assertEqual(st_f, 200)
+        j_f = json.loads(b_f)
+        self.assertEqual(j_f["total"], 1)
+        self.assertEqual(j_f["items"][0]["title"], "Duna Parte Dois")
+
+        # Remover lista deve limpar o cache de consultas imediatamente
+        st_d, _, _ = self.request("POST", "/api/m3u/delete", body={"id": pl_id})
+        self.assertEqual(st_d, 200)
+        st_a2, _, b_a2 = self.request("GET", "/api/m3u/browse?type=movie&page=1&limit=10&q=acao")
+        self.assertEqual(st_a2, 200)
+        self.assertEqual(json.loads(b_a2)["total"], 0)
+
+        # 2. SSRF bloqueado em /api/m3u/resolve
+        st_ssrf, _, _ = self.request(
+            "GET",
+            "/api/m3u/resolve?url=" + urllib.parse.quote("http://127.0.0.1:8000/secret.mp4", safe=""),
+        )
+        self.assertEqual(st_ssrf, 403)
+
+        # 3. Resolve com redirect + CORS + HEVC + cache hit na 2ª chamada
+        class FakeVodResp(io.BytesIO):
+            def __init__(self):
+                super().__init__(b"\x00\x00\x00\x18ftypisom\x00\x00\x00\x00moovhvc1")
+                self.status = 206
+                self.headers = {
+                    "Content-Type": "video/mp4",
+                    "Access-Control-Allow-Origin": "*",
+                    "Accept-Ranges": "bytes",
+                }
+
+            def geturl(self):
+                return "https://worker.example.net/stream/4k.mp4"
+
+            def __enter__(self):
+                return self
+
+            def __exit__(self, exc_type, exc, tb):
+                return False
+
+        call_count = {"n": 0}
+
+        class FakeVodOpener:
+            def open(self, req, timeout=12):
+                call_count["n"] += 1
+                return FakeVodResp()
+
+        servidor.clear_runtime_caches()
+        target_vod = "https://origin.example.com/movie/123.mp4"
+        with mock.patch.object(servidor, "is_safe_url", return_value=(True, "", 200)), \
+             mock.patch.object(servidor.urllib.request, "build_opener", return_value=FakeVodOpener()):
+            st_r1, _, b_r1 = self.request("GET", "/api/m3u/resolve?url=" + urllib.parse.quote(target_vod, safe=""))
+            self.assertEqual(st_r1, 200)
+            j_r1 = json.loads(b_r1)
+            self.assertEqual(j_r1["status"], "ok")
+            self.assertEqual(j_r1["finalUrl"], "https://worker.example.net/stream/4k.mp4")
+            self.assertTrue(j_r1["corsAllowed"])
+            self.assertTrue(j_r1["isHevc"])
+            self.assertFalse(j_r1["cached"])
+            self.assertEqual(call_count["n"], 1)
+
+            # 2ª chamada vem do cache sem abrir conexão externa novamente
+            st_r2, _, b_r2 = self.request("GET", "/api/m3u/resolve?url=" + urllib.parse.quote(target_vod, safe=""))
+            self.assertEqual(st_r2, 200)
+            j_r2 = json.loads(b_r2)
+            self.assertTrue(j_r2["cached"])
+            self.assertEqual(call_count["n"], 1)
+
+        # 4. Erro HTTP 404 na origem retorna 404 estruturado em JSON
+        class Fake404Opener:
+            def open(self, req, timeout=12):
+                raise urllib.error.HTTPError(req.full_url, 404, "Not Found", {}, None)
+
+        servidor.clear_runtime_caches()
+        with mock.patch.object(servidor, "is_safe_url", return_value=(True, "", 200)), \
+             mock.patch.object(servidor.urllib.request, "build_opener", return_value=Fake404Opener()):
+            st_404, _, b_404 = self.request(
+                "GET",
+                "/api/m3u/resolve?url=" + urllib.parse.quote("https://origin.example.com/missing.mp4", safe=""),
+            )
+            self.assertEqual(st_404, 404)
+            j_404 = json.loads(b_404)
+            self.assertEqual(j_404["status"], "error")
+            self.assertEqual(j_404["httpStatus"], 404)
+
+    def test_14_m3u_codec_detection_and_stream_ffmpeg_handling(self):
+        # 1. /api/m3u/resolve detecta Dolby Vision (dvh1) e MP4 non-faststart (ftyp+mdat sem moov)
+        class FakeCodecOpener:
+            def __init__(self, body):
+                self._body = body
+
+            def open(self, req, timeout=12):
+                body_bytes = self._body
+
+                class FakeResp:
+                    status = 206
+                    headers = {
+                        "Content-Type": "video/mp4",
+                        "Access-Control-Allow-Origin": "*",
+                        "Accept-Ranges": "bytes",
+                    }
+
+                    def geturl(self):
+                        return "https://cdn.example.net/stream.mp4"
+
+                    def read(self, n=-1):
+                        return body_bytes
+
+                    def __enter__(self):
+                        return self
+
+                    def __exit__(self, *args):
+                        return False
+
+                return FakeResp()
+
+        servidor.clear_runtime_caches()
+        dv_url = "https://origin.example.com/dv_movie.mp4"
+        with mock.patch.object(servidor, "is_safe_url", return_value=(True, "", 200)), \
+             mock.patch.object(servidor.urllib.request, "build_opener", return_value=FakeCodecOpener(b"\x00\x00\x00\x18ftypmp42\x00\x00\x00\x00moovdvh1")):
+            st_dv, _, b_dv = self.request("GET", "/api/m3u/resolve?url=" + urllib.parse.quote(dv_url, safe=""))
+            self.assertEqual(st_dv, 200)
+            j_dv = json.loads(b_dv)
+            self.assertTrue(j_dv["isHevc"])
+            self.assertTrue(j_dv["needsTranscode"])
+            self.assertTrue(j_dv["faststart"])
+
+        nfs_url = "https://origin.example.com/non_faststart.mp4"
+        with mock.patch.object(servidor, "is_safe_url", return_value=(True, "", 200)), \
+             mock.patch.object(servidor.urllib.request, "build_opener", return_value=FakeCodecOpener(b"\x00\x00\x00\x18ftypmp42\x00\x00\x00\x00mdat012345")):
+            st_nfs, _, b_nfs = self.request("GET", "/api/m3u/resolve?url=" + urllib.parse.quote(nfs_url, safe=""))
+            self.assertEqual(st_nfs, 200)
+            j_nfs = json.loads(b_nfs)
+            self.assertFalse(j_nfs["isHevc"])
+            self.assertFalse(j_nfs["needsTranscode"])
+            self.assertFalse(j_nfs["faststart"])
+
+        # Helpers para mockar subprocess.Popen em /api/stream
+        class FakeProc:
+            def __init__(self, out_bytes, err_bytes=b""):
+                self.stdout = io.BytesIO(out_bytes)
+                self.stderr = io.BytesIO(err_bytes)
+
+            def kill(self):
+                pass
+
+            def wait(self, timeout=None):
+                return 0
+
+        stream_target = "https://cdn.example.net/video_4k.mp4"
+
+        # 2. FFmpeg sem dados de saída retorna HTTP 502 (em vez de 200 vazio)
+        with mock.patch.object(servidor, "is_safe_url", return_value=(True, "", 200)), \
+             mock.patch.object(servidor, "get_ffmpeg_bin", return_value="ffmpeg"), \
+             mock.patch.object(servidor, "get_best_h264_encoder_args", return_value=("libx264", list(servidor._LIBX264_ARGS))), \
+             mock.patch.object(servidor.subprocess, "Popen", return_value=FakeProc(b"", b"Invalid data found when processing input")):
+            st_fail, _, b_fail = self.request(
+                "GET",
+                "/api/stream?url=" + urllib.parse.quote(stream_target, safe="") + "&transcode=1&ss=0",
+            )
+            self.assertEqual(st_fail, 502)
+            self.assertIn("Invalid data found", b_fail.decode("utf-8", errors="ignore"))
+
+        # 3. /api/stream com transcode=1&ss=0 omite -ss, envia -user_agent e -reconnect, e retorna 200 com bytes
+        captured_cmds = []
+
+        def fake_popen_ok(cmd, **kwargs):
+            captured_cmds.append(cmd)
+            return FakeProc(b"ftypmp4_frag_data", b"")
+
+        with mock.patch.object(servidor, "is_safe_url", return_value=(True, "", 200)), \
+             mock.patch.object(servidor, "get_ffmpeg_bin", return_value="ffmpeg"), \
+             mock.patch.object(servidor, "get_best_h264_encoder_args", return_value=("libx264", list(servidor._LIBX264_ARGS))), \
+             mock.patch.object(servidor.subprocess, "Popen", side_effect=fake_popen_ok):
+            st_ok, _, b_ok = self.request(
+                "GET",
+                "/api/stream?url=" + urllib.parse.quote(stream_target, safe="") + "&transcode=1&ss=0&ref=" + urllib.parse.quote("https://player.example.com/", safe=""),
+            )
+            self.assertEqual(st_ok, 200)
+            self.assertEqual(b_ok, b"ftypmp4_frag_data")
+            self.assertEqual(len(captured_cmds), 1)
+            cmd_used = captured_cmds[0]
+            self.assertNotIn("-ss", cmd_used)
+            self.assertIn("-user_agent", cmd_used)
+            self.assertIn("-reconnect", cmd_used)
+            self.assertIn("-headers", cmd_used)
+            self.assertIn("libx264", cmd_used)
+
+        # 4. Fallback automático de encoder GPU -> libx264 quando o encoder HW não produz bytes
+        fallback_cmds = []
+
+        def fake_popen_fallback(cmd, **kwargs):
+            fallback_cmds.append(cmd)
+            if len(fallback_cmds) == 1:
+                return FakeProc(b"", b"h264_amf init failed")
+            return FakeProc(b"cpu_x264_fallback_ok", b"")
+
+        with mock.patch.object(servidor, "is_safe_url", return_value=(True, "", 200)), \
+             mock.patch.object(servidor, "get_ffmpeg_bin", return_value="ffmpeg"), \
+             mock.patch.object(servidor, "get_best_h264_encoder_args", return_value=("h264_amf", ["-c:v", "h264_amf", "-pix_fmt", "yuv420p"])), \
+             mock.patch.object(servidor.subprocess, "Popen", side_effect=fake_popen_fallback):
+            st_fb, _, b_fb = self.request(
+                "GET",
+                "/api/stream?url=" + urllib.parse.quote(stream_target, safe="") + "&transcode=1&ss=15",
+            )
+            self.assertEqual(st_fb, 200)
+            self.assertEqual(b_fb, b"cpu_x264_fallback_ok")
+            self.assertEqual(len(fallback_cmds), 2)
+            self.assertIn("h264_amf", fallback_cmds[0])
+            self.assertIn("-ss", fallback_cmds[0])
+            self.assertIn("libx264", fallback_cmds[1])
+
 
 if __name__ == "__main__":
     unittest.main()
