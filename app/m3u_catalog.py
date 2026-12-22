@@ -16,6 +16,28 @@ import urllib.parse
 
 M3U_DB_FILENAME = "m3u_vod.db"
 _M3U_LOCK = threading.Lock()
+_CACHE_LOCK = threading.Lock()
+_QUERY_CACHE = {}
+_FTS_CHECKED = {}
+_MAX_QUERY_CACHE = 128
+
+
+def clear_query_cache():
+    with _CACHE_LOCK:
+        _QUERY_CACHE.clear()
+        _FTS_CHECKED.clear()
+
+
+def _cache_get(key):
+    with _CACHE_LOCK:
+        return _QUERY_CACHE.get(key)
+
+
+def _cache_set(key, value):
+    with _CACHE_LOCK:
+        if len(_QUERY_CACHE) >= _MAX_QUERY_CACHE:
+            _QUERY_CACHE.pop(next(iter(_QUERY_CACHE)))
+        _QUERY_CACHE[key] = value
 
 _ATTR_RE = re.compile(r'([A-Za-z0-9_-]+)\s*=\s*(?:"([^"]*)"|\'([^\']*)\')')
 _EXTINF_PREFIX_RE = re.compile(r'^#EXTINF:\s*[-+]?\d*(?:\.\d+)?\s*', re.IGNORECASE)
@@ -149,6 +171,68 @@ def _init_schema(conn):
         CREATE INDEX IF NOT EXISTS idx_episodes_pl ON episodes(playlist_id);
         """
     )
+    try:
+        conn.executescript(
+            """
+            CREATE VIRTUAL TABLE IF NOT EXISTS movies_fts USING fts5(
+                id UNINDEXED,
+                title,
+                m3u_group,
+                tokenize='unicode61 remove_diacritics 2'
+            );
+            CREATE VIRTUAL TABLE IF NOT EXISTS series_fts USING fts5(
+                id UNINDEXED,
+                title,
+                m3u_group,
+                tokenize='unicode61 remove_diacritics 2'
+            );
+            """
+        )
+    except sqlite3.OperationalError:
+        pass
+
+
+def _ensure_fts_populated(data_dir):
+    db_path = os.path.realpath(get_db_path(data_dir))
+    if not os.path.exists(db_path):
+        return False
+    mtime = get_store_mtime(data_dir)
+    with _CACHE_LOCK:
+        if _FTS_CHECKED.get(db_path) == mtime:
+            return True
+
+    with _M3U_LOCK:
+        mtime = get_store_mtime(data_dir)
+        with _CACHE_LOCK:
+            if _FTS_CHECKED.get(db_path) == mtime:
+                return True
+        conn = _connect(data_dir)
+        try:
+            has_fts = conn.execute(
+                "SELECT 1 FROM sqlite_master WHERE type='table' AND name='movies_fts'"
+            ).fetchone()
+            if not has_fts:
+                return False
+            mov_cnt = conn.execute("SELECT COUNT(*) FROM movies").fetchone()[0]
+            fts_mov_cnt = conn.execute("SELECT COUNT(*) FROM movies_fts").fetchone()[0]
+            ser_cnt = conn.execute("SELECT COUNT(*) FROM series").fetchone()[0]
+            fts_ser_cnt = conn.execute("SELECT COUNT(*) FROM series_fts").fetchone()[0]
+            if (mov_cnt > 0 and fts_mov_cnt == 0) or (ser_cnt > 0 and fts_ser_cnt == 0):
+                with conn:
+                    if mov_cnt > 0 and fts_mov_cnt == 0:
+                        conn.execute("DELETE FROM movies_fts")
+                        conn.execute("INSERT INTO movies_fts(id, title, m3u_group) SELECT id, title, m3u_group FROM movies")
+                    if ser_cnt > 0 and fts_ser_cnt == 0:
+                        conn.execute("DELETE FROM series_fts")
+                        conn.execute("INSERT INTO series_fts(id, title, m3u_group) SELECT id, title, m3u_group FROM series")
+        except sqlite3.OperationalError:
+            return False
+        finally:
+            conn.close()
+        new_mtime = get_store_mtime(data_dir)
+        with _CACHE_LOCK:
+            _FTS_CHECKED[db_path] = new_mtime
+        return True
 
 
 def _connect(data_dir, readonly=False):
@@ -738,6 +822,11 @@ def import_playlist_lines(data_dir, name, lines_iter, source_type="file", source
         try:
             with conn:
                 if replace_id:
+                    try:
+                        conn.execute("DELETE FROM movies_fts WHERE id IN (SELECT id FROM movies WHERE playlist_id = ?)", (replace_id,))
+                        conn.execute("DELETE FROM series_fts WHERE id IN (SELECT id FROM series WHERE playlist_id = ?)", (replace_id,))
+                    except sqlite3.OperationalError:
+                        pass
                     conn.execute("DELETE FROM episodes WHERE playlist_id = ?", (replace_id,))
                     conn.execute("DELETE FROM series WHERE playlist_id = ?", (replace_id,))
                     conn.execute("DELETE FROM movies WHERE playlist_id = ?", (replace_id,))
@@ -772,6 +861,13 @@ def import_playlist_lines(data_dir, name, lines_iter, source_type="file", source
                         """,
                         movie_rows,
                     )
+                    try:
+                        conn.executemany(
+                            "INSERT INTO movies_fts(id, title, m3u_group) VALUES (?, ?, ?)",
+                            [(r[0], r[3], r[14]) for r in movie_rows],
+                        )
+                    except sqlite3.OperationalError:
+                        pass
                 if series_rows:
                     conn.executemany(
                         """
@@ -783,6 +879,13 @@ def import_playlist_lines(data_dir, name, lines_iter, source_type="file", source
                         """,
                         series_rows,
                     )
+                    try:
+                        conn.executemany(
+                            "INSERT INTO series_fts(id, title, m3u_group) VALUES (?, ?, ?)",
+                            [(r[0], r[3], r[14]) for r in series_rows],
+                        )
+                    except sqlite3.OperationalError:
+                        pass
                 if episode_rows:
                     conn.executemany(
                         """
@@ -798,6 +901,7 @@ def import_playlist_lines(data_dir, name, lines_iter, source_type="file", source
             summary = _playlist_row_to_summary(row)
         finally:
             conn.close()
+        clear_query_cache()
 
     counts = {
         "movieCount": parsed["movieCount"],
@@ -832,45 +936,50 @@ def import_playlist_file(data_dir, name, file_path, source_type="file", source_u
 
 
 def list_playlists_summary(data_dir):
-    with _M3U_LOCK:
-        conn = _connect(data_dir, readonly=True)
-        if conn is None:
-            return []
-        try:
-            rows = conn.execute("SELECT * FROM playlists ORDER BY imported_at DESC").fetchall()
-            return [_playlist_row_to_summary(r) for r in rows]
-        except sqlite3.Error:
-            return []
-        finally:
-            conn.close()
+    conn = _connect(data_dir, readonly=True)
+    if conn is None:
+        return []
+    try:
+        rows = conn.execute("SELECT * FROM playlists ORDER BY imported_at DESC").fetchall()
+        return [_playlist_row_to_summary(r) for r in rows]
+    except sqlite3.Error:
+        return []
+    finally:
+        conn.close()
 
 
 def get_vod_totals(data_dir):
-    with _M3U_LOCK:
-        conn = _connect(data_dir, readonly=True)
-        if conn is None:
-            return {"playlistCount": 0, "movieCount": 0, "seriesCount": 0, "episodeCount": 0}
-        try:
-            row = conn.execute(
-                """
-                SELECT
-                    COUNT(*) AS pl_cnt,
-                    COALESCE(SUM(movie_count), 0) AS m_cnt,
-                    COALESCE(SUM(series_count), 0) AS s_cnt,
-                    COALESCE(SUM(episode_count), 0) AS e_cnt
-                FROM playlists
-                """
-            ).fetchone()
-            return {
-                "playlistCount": int(row["pl_cnt"] or 0),
-                "movieCount": int(row["m_cnt"] or 0),
-                "seriesCount": int(row["s_cnt"] or 0),
-                "episodeCount": int(row["e_cnt"] or 0),
-            }
-        except sqlite3.Error:
-            return {"playlistCount": 0, "movieCount": 0, "seriesCount": 0, "episodeCount": 0}
-        finally:
-            conn.close()
+    cache_key = (os.path.realpath(data_dir), get_store_mtime(data_dir), "totals")
+    cached = _cache_get(cache_key)
+    if cached is not None:
+        return cached
+
+    conn = _connect(data_dir, readonly=True)
+    if conn is None:
+        return {"playlistCount": 0, "movieCount": 0, "seriesCount": 0, "episodeCount": 0}
+    try:
+        row = conn.execute(
+            """
+            SELECT
+                COUNT(*) AS pl_cnt,
+                COALESCE(SUM(movie_count), 0) AS m_cnt,
+                COALESCE(SUM(series_count), 0) AS s_cnt,
+                COALESCE(SUM(episode_count), 0) AS e_cnt
+            FROM playlists
+            """
+        ).fetchone()
+        result = {
+            "playlistCount": int(row["pl_cnt"] or 0),
+            "movieCount": int(row["m_cnt"] or 0),
+            "seriesCount": int(row["s_cnt"] or 0),
+            "episodeCount": int(row["e_cnt"] or 0),
+        }
+        _cache_set(cache_key, result)
+        return result
+    except sqlite3.Error:
+        return {"playlistCount": 0, "movieCount": 0, "seriesCount": 0, "episodeCount": 0}
+    finally:
+        conn.close()
 
 
 def delete_playlist(data_dir, playlist_id=None, delete_all=False):
@@ -883,86 +992,108 @@ def delete_playlist(data_dir, playlist_id=None, delete_all=False):
                 if delete_all:
                     row = conn.execute("SELECT COUNT(*) AS cnt FROM playlists").fetchone()
                     removed = int(row["cnt"] or 0)
+                    try:
+                        conn.execute("DELETE FROM movies_fts")
+                        conn.execute("DELETE FROM series_fts")
+                    except sqlite3.OperationalError:
+                        pass
                     conn.execute("DELETE FROM episodes")
                     conn.execute("DELETE FROM series")
                     conn.execute("DELETE FROM movies")
                     conn.execute("DELETE FROM playlists")
-                    return removed
                 elif playlist_id:
+                    try:
+                        conn.execute("DELETE FROM movies_fts WHERE id IN (SELECT id FROM movies WHERE playlist_id = ?)", (playlist_id,))
+                        conn.execute("DELETE FROM series_fts WHERE id IN (SELECT id FROM series WHERE playlist_id = ?)", (playlist_id,))
+                    except sqlite3.OperationalError:
+                        pass
                     cur = conn.execute("DELETE FROM playlists WHERE id = ?", (playlist_id,))
                     removed = cur.rowcount or 0
                     conn.execute("DELETE FROM episodes WHERE playlist_id = ?", (playlist_id,))
                     conn.execute("DELETE FROM series WHERE playlist_id = ?", (playlist_id,))
                     conn.execute("DELETE FROM movies WHERE playlist_id = ?", (playlist_id,))
-                    return removed
-                return 0
+                else:
+                    return 0
         finally:
             conn.close()
+        clear_query_cache()
+        return removed
 
 
 def get_playlist_source_url(data_dir, playlist_id):
-    with _M3U_LOCK:
-        conn = _connect(data_dir, readonly=True)
-        if conn is None:
-            return None, None
-        try:
-            row = conn.execute("SELECT name, source_url FROM playlists WHERE id = ?", (playlist_id,)).fetchone()
-            if row:
-                return row["name"], row["source_url"]
-            return None, None
-        finally:
-            conn.close()
+    conn = _connect(data_dir, readonly=True)
+    if conn is None:
+        return None, None
+    try:
+        row = conn.execute("SELECT name, source_url FROM playlists WHERE id = ?", (playlist_id,)).fetchone()
+        if row:
+            return row["name"], row["source_url"]
+        return None, None
+    finally:
+        conn.close()
 
 
 def find_playlist_id_by_name(data_dir, name):
-    with _M3U_LOCK:
-        conn = _connect(data_dir, readonly=True)
-        if conn is None:
-            return None
-        try:
-            row = conn.execute("SELECT id FROM playlists WHERE name = ? LIMIT 1", (name,)).fetchone()
-            return row["id"] if row else None
-        finally:
-            conn.close()
+    conn = _connect(data_dir, readonly=True)
+    if conn is None:
+        return None
+    try:
+        row = conn.execute("SELECT id FROM playlists WHERE name = ? LIMIT 1", (name,)).fetchone()
+        return row["id"] if row else None
+    finally:
+        conn.close()
 
 
 def get_groups(data_dir, item_type="movie"):
     table = "series" if item_type == "series" else "movies"
-    with _M3U_LOCK:
-        conn = _connect(data_dir, readonly=True)
-        if conn is None:
-            return []
-        try:
-            rows = conn.execute(
-                f"""
-                SELECT m3u_group, COUNT(*) AS cnt
-                FROM {table}
-                WHERE m3u_group != ''
-                GROUP BY m3u_group
-                ORDER BY cnt DESC, m3u_group ASC
-                """
-            ).fetchall()
-            return [
-                {
-                    "group": r["m3u_group"],
-                    "label": clean_group_label(r["m3u_group"]),
-                    "count": int(r["cnt"]),
-                }
-                for r in rows
-            ]
-        except sqlite3.Error:
-            return []
-        finally:
-            conn.close()
+    cache_key = (os.path.realpath(data_dir), get_store_mtime(data_dir), "groups", table)
+    cached = _cache_get(cache_key)
+    if cached is not None:
+        return cached
+
+    conn = _connect(data_dir, readonly=True)
+    if conn is None:
+        return []
+    try:
+        rows = conn.execute(
+            f"""
+            SELECT m3u_group, COUNT(*) AS cnt
+            FROM {table}
+            WHERE m3u_group != ''
+            GROUP BY m3u_group
+            ORDER BY cnt DESC, m3u_group ASC
+            """
+        ).fetchall()
+        result = [
+            {
+                "group": r["m3u_group"],
+                "label": clean_group_label(r["m3u_group"]),
+                "count": int(r["cnt"]),
+            }
+            for r in rows
+        ]
+        _cache_set(cache_key, result)
+        return result
+    except sqlite3.Error:
+        return []
+    finally:
+        conn.close()
 
 
-def _build_where(q="", group="", res="", audio="", playlist_id="", kids_only=False):
+def _build_where(table_name="movies", q="", group="", res="", audio="", playlist_id="", kids_only=False, use_fts=True):
     clauses = []
     params = []
     if q:
-        q_like = f"%{q.strip().lower()}%"
-        clauses.append("(title_lower LIKE ? OR LOWER(m3u_group) LIKE ?)")
-        params.extend([q_like, q_like])
+        tokens = re.findall(r'\w+', q, flags=re.UNICODE)
+        if use_fts and tokens:
+            fts_table = "series_fts" if table_name == "series" else "movies_fts"
+            fts_expr = " AND ".join(f'"{t}"*' for t in tokens)
+            clauses.append(f"id IN (SELECT id FROM {fts_table} WHERE {fts_table} MATCH ?)")
+            params.append(fts_expr)
+        else:
+            q_like = f"%{q.strip().lower()}%"
+            clauses.append("(title_lower LIKE ? OR LOWER(m3u_group) LIKE ?)")
+            params.extend([q_like, q_like])
     if group:
         clauses.append("m3u_group = ?")
         params.append(group)
@@ -989,6 +1120,68 @@ def _build_where(q="", group="", res="", audio="", playlist_id="", kids_only=Fal
     return where_sql, params
 
 
+def _execute_browse(conn, item_type, page, limit, offset, q, group, res, audio, playlist_id, kids_only, use_fts):
+    if item_type == "movie":
+        where_sql, params = _build_where("movies", q=q, group=group, res=res, audio=audio, playlist_id=playlist_id, kids_only=kids_only, use_fts=use_fts)
+        total = int(conn.execute(f"SELECT COUNT(*) FROM movies {where_sql}", params).fetchone()[0])
+        rows = conn.execute(
+            f"SELECT * FROM movies {where_sql} ORDER BY rowid ASC LIMIT ? OFFSET ?",
+            params + [limit, offset],
+        ).fetchall()
+        items = [_movie_row_to_dict(r) for r in rows]
+    elif item_type == "series":
+        where_sql, params = _build_where("series", q=q, group=group, res=res, audio=audio, playlist_id=playlist_id, kids_only=kids_only, use_fts=use_fts)
+        total = int(conn.execute(f"SELECT COUNT(*) FROM series {where_sql}", params).fetchone()[0])
+        order_by = "title_lower ASC" if q else "total_episodes DESC, title_lower ASC"
+        rows = conn.execute(
+            f"SELECT * FROM series {where_sql} ORDER BY {order_by} LIMIT ? OFFSET ?",
+            params + [limit, offset],
+        ).fetchall()
+        items = [_series_row_to_dict(r, seasons=None) for r in rows]
+    else:
+        m_where, m_params = _build_where("movies", q=q, group=group, res=res, audio=audio, playlist_id=playlist_id, kids_only=kids_only, use_fts=use_fts)
+        s_where, s_params = _build_where("series", q=q, group=group, res=res, audio=audio, playlist_id=playlist_id, kids_only=kids_only, use_fts=use_fts)
+        m_total = int(conn.execute(f"SELECT COUNT(*) FROM movies {m_where}", m_params).fetchone()[0])
+        s_total = int(conn.execute(f"SELECT COUNT(*) FROM series {s_where}", s_params).fetchone()[0])
+        total = m_total + s_total
+        union_sql = f"""
+            SELECT 'movie' AS kind, id, title_lower, rowid AS sort_rank FROM movies {m_where}
+            UNION ALL
+            SELECT 'series' AS kind, id, title_lower, -total_episodes AS sort_rank FROM series {s_where}
+            ORDER BY title_lower ASC, sort_rank ASC
+            LIMIT ? OFFSET ?
+        """
+        index_rows = conn.execute(union_sql, m_params + s_params + [limit, offset]).fetchall()
+        movie_ids = [r["id"] for r in index_rows if r["kind"] == "movie"]
+        series_ids = [r["id"] for r in index_rows if r["kind"] == "series"]
+
+        movies_by_id = {}
+        if movie_ids:
+            placeholders = ",".join("?" for _ in movie_ids)
+            for mr in conn.execute(f"SELECT * FROM movies WHERE id IN ({placeholders})", movie_ids):
+                movies_by_id[mr["id"]] = _movie_row_to_dict(mr)
+
+        series_by_id = {}
+        if series_ids:
+            placeholders = ",".join("?" for _ in series_ids)
+            for sr in conn.execute(f"SELECT * FROM series WHERE id IN ({placeholders})", series_ids):
+                series_by_id[sr["id"]] = _series_row_to_dict(sr, seasons=None)
+
+        items = []
+        for idx_r in index_rows:
+            obj = movies_by_id.get(idx_r["id"]) if idx_r["kind"] == "movie" else series_by_id.get(idx_r["id"])
+            if obj:
+                items.append(obj)
+
+    return {
+        "items": items,
+        "total": total,
+        "page": page,
+        "limit": limit,
+        "hasMore": (offset + len(items)) < total,
+    }
+
+
 def browse_vod(
     data_dir,
     item_type="movie",
@@ -1004,252 +1197,216 @@ def browse_vod(
     page = max(1, int(page or 1))
     limit = max(1, min(120, int(limit or 60)))
     offset = (page - 1) * limit
+    q_norm = (q or "").strip()
 
-    with _M3U_LOCK:
-        conn = _connect(data_dir, readonly=True)
-        if conn is None:
-            return {"items": [], "total": 0, "page": page, "limit": limit, "hasMore": False}
+    if q_norm:
+        use_fts = _ensure_fts_populated(data_dir)
+    else:
+        use_fts = False
+
+    cache_key = (
+        os.path.realpath(data_dir),
+        get_store_mtime(data_dir),
+        "browse",
+        item_type,
+        page,
+        limit,
+        q_norm.lower(),
+        group,
+        res,
+        audio,
+        playlist_id,
+        bool(kids_only),
+    )
+    cached = _cache_get(cache_key)
+    if cached is not None:
+        return cached
+
+    conn = _connect(data_dir, readonly=True)
+    if conn is None:
+        return {"items": [], "total": 0, "page": page, "limit": limit, "hasMore": False}
+    try:
         try:
-            where_sql, params = _build_where(
-                q=q, group=group, res=res, audio=audio, playlist_id=playlist_id, kids_only=kids_only
-            )
-
-            if item_type == "movie":
-                total = int(
-                    conn.execute(f"SELECT COUNT(*) FROM movies {where_sql}", params).fetchone()[0]
-                )
-                rows = conn.execute(
-                    f"SELECT * FROM movies {where_sql} ORDER BY rowid ASC LIMIT ? OFFSET ?",
-                    params + [limit, offset],
-                ).fetchall()
-                items = [_movie_row_to_dict(r) for r in rows]
-            elif item_type == "series":
-                total = int(
-                    conn.execute(f"SELECT COUNT(*) FROM series {where_sql}", params).fetchone()[0]
-                )
-                order_by = "title_lower ASC" if q else "total_episodes DESC, title_lower ASC"
-                rows = conn.execute(
-                    f"SELECT * FROM series {where_sql} ORDER BY {order_by} LIMIT ? OFFSET ?",
-                    params + [limit, offset],
-                ).fetchall()
-                items = [_series_row_to_dict(r, seasons=None) for r in rows]
-            else:
-                # Busca unificada: filmes + séries paginada no SQLite
-                m_total = int(
-                    conn.execute(f"SELECT COUNT(*) FROM movies {where_sql}", params).fetchone()[0]
-                )
-                s_total = int(
-                    conn.execute(f"SELECT COUNT(*) FROM series {where_sql}", params).fetchone()[0]
-                )
-                total = m_total + s_total
-                union_sql = f"""
-                    SELECT 'movie' AS kind, id, title_lower, rowid AS sort_rank FROM movies {where_sql}
-                    UNION ALL
-                    SELECT 'series' AS kind, id, title_lower, -total_episodes AS sort_rank FROM series {where_sql}
-                    ORDER BY title_lower ASC, sort_rank ASC
-                    LIMIT ? OFFSET ?
-                """
-                index_rows = conn.execute(
-                    union_sql, params + params + [limit, offset]
-                ).fetchall()
-                movie_ids = [r["id"] for r in index_rows if r["kind"] == "movie"]
-                series_ids = [r["id"] for r in index_rows if r["kind"] == "series"]
-
-                movies_by_id = {}
-                if movie_ids:
-                    placeholders = ",".join("?" for _ in movie_ids)
-                    for mr in conn.execute(f"SELECT * FROM movies WHERE id IN ({placeholders})", movie_ids):
-                        movies_by_id[mr["id"]] = _movie_row_to_dict(mr)
-
-                series_by_id = {}
-                if series_ids:
-                    placeholders = ",".join("?" for _ in series_ids)
-                    for sr in conn.execute(f"SELECT * FROM series WHERE id IN ({placeholders})", series_ids):
-                        series_by_id[sr["id"]] = _series_row_to_dict(sr, seasons=None)
-
-                items = []
-                for idx_r in index_rows:
-                    obj = movies_by_id.get(idx_r["id"]) if idx_r["kind"] == "movie" else series_by_id.get(idx_r["id"])
-                    if obj:
-                        items.append(obj)
-
-            return {
-                "items": items,
-                "total": total,
-                "page": page,
-                "limit": limit,
-                "hasMore": (offset + len(items)) < total,
-            }
-        except sqlite3.Error:
-            return {"items": [], "total": 0, "page": page, "limit": limit, "hasMore": False}
-        finally:
-            conn.close()
+            result = _execute_browse(conn, item_type, page, limit, offset, q_norm, group, res, audio, playlist_id, kids_only, use_fts=use_fts)
+        except sqlite3.OperationalError:
+            result = _execute_browse(conn, item_type, page, limit, offset, q_norm, group, res, audio, playlist_id, kids_only, use_fts=False)
+        _cache_set(cache_key, result)
+        return result
+    except sqlite3.Error:
+        return {"items": [], "total": 0, "page": page, "limit": limit, "hasMore": False}
+    finally:
+        conn.close()
 
 
 def get_item_by_id(data_dir, item_id):
     if not item_id:
         return None
-    with _M3U_LOCK:
-        conn = _connect(data_dir, readonly=True)
-        if conn is None:
-            return None
-        try:
-            row = conn.execute("SELECT * FROM movies WHERE id = ?", (item_id,)).fetchone()
-            if row:
-                return _movie_row_to_dict(row)
+    conn = _connect(data_dir, readonly=True)
+    if conn is None:
+        return None
+    try:
+        row = conn.execute("SELECT * FROM movies WHERE id = ?", (item_id,)).fetchone()
+        if row:
+            return _movie_row_to_dict(row)
 
-            s_row = conn.execute("SELECT * FROM series WHERE id = ?", (item_id,)).fetchone()
-            if s_row:
-                ep_rows = conn.execute(
-                    """
-                    SELECT * FROM episodes
-                    WHERE series_id = ?
-                    ORDER BY season_number ASC, episode_number ASC, title ASC
-                    """,
-                    (item_id,),
-                ).fetchall()
-                seasons_map = {}
-                for er in ep_rows:
-                    s_num = int(er["season_number"])
-                    if s_num not in seasons_map:
-                        seasons_map[s_num] = []
-                    seasons_map[s_num].append(
-                        {
-                            "id": er["id"],
-                            "episodeNumber": int(er["episode_number"]),
-                            "title": er["title"],
-                            "videoPath": er["video_path"],
-                            "posterPath": er["poster_path"] or s_row["poster_path"],
-                            "resolution": er["resolution"],
-                            "format": er["format"],
-                            "audio": er["audio"],
-                            "audioLabel": er["audio_label"],
-                            "hasSubtitles": False,
-                            "subtitles": [],
-                            "isM3u": True,
-                            "referer": er["referer"],
-                            "userAgent": er["user_agent"],
-                            "overview": er["overview"],
-                        }
-                    )
-                seasons_list = [
+        s_row = conn.execute("SELECT * FROM series WHERE id = ?", (item_id,)).fetchone()
+        if s_row:
+            ep_rows = conn.execute(
+                """
+                SELECT * FROM episodes
+                WHERE series_id = ?
+                ORDER BY season_number ASC, episode_number ASC, title ASC
+                """,
+                (item_id,),
+            ).fetchall()
+            seasons_map = {}
+            for er in ep_rows:
+                s_num = int(er["season_number"])
+                if s_num not in seasons_map:
+                    seasons_map[s_num] = []
+                seasons_map[s_num].append(
                     {
-                        "seasonNumber": s_num,
-                        "title": f"Temporada {s_num:02d}",
-                        "episodes": seasons_map[s_num],
+                        "id": er["id"],
+                        "episodeNumber": int(er["episode_number"]),
+                        "title": er["title"],
+                        "videoPath": er["video_path"],
+                        "posterPath": er["poster_path"] or s_row["poster_path"],
+                        "resolution": er["resolution"],
+                        "format": er["format"],
+                        "audio": er["audio"],
+                        "audioLabel": er["audio_label"],
+                        "hasSubtitles": False,
+                        "subtitles": [],
+                        "isM3u": True,
+                        "referer": er["referer"],
+                        "userAgent": er["user_agent"],
+                        "overview": er["overview"],
                     }
-                    for s_num in sorted(seasons_map.keys())
-                ]
-                return _series_row_to_dict(s_row, seasons=seasons_list)
-
-            e_row = conn.execute("SELECT * FROM episodes WHERE id = ?", (item_id,)).fetchone()
-            if e_row:
-                return {
-                    "id": e_row["id"],
-                    "type": "episode",
-                    "seriesId": e_row["series_id"],
-                    "seasonNumber": int(e_row["season_number"]),
-                    "episodeNumber": int(e_row["episode_number"]),
-                    "title": e_row["title"],
-                    "videoPath": e_row["video_path"],
-                    "posterPath": e_row["poster_path"],
-                    "resolution": e_row["resolution"],
-                    "format": e_row["format"],
-                    "audio": e_row["audio"],
-                    "audioLabel": e_row["audio_label"],
-                    "hasSubtitles": False,
-                    "subtitles": [],
-                    "isM3u": True,
-                    "referer": e_row["referer"],
-                    "userAgent": e_row["user_agent"],
-                    "overview": e_row["overview"],
+                )
+            seasons_list = [
+                {
+                    "seasonNumber": s_num,
+                    "title": f"Temporada {s_num:02d}",
+                    "episodes": seasons_map[s_num],
                 }
-            return None
-        finally:
-            conn.close()
+                for s_num in sorted(seasons_map.keys())
+            ]
+            return _series_row_to_dict(s_row, seasons=seasons_list)
+
+        e_row = conn.execute("SELECT * FROM episodes WHERE id = ?", (item_id,)).fetchone()
+        if e_row:
+            return {
+                "id": e_row["id"],
+                "type": "episode",
+                "seriesId": e_row["series_id"],
+                "seasonNumber": int(e_row["season_number"]),
+                "episodeNumber": int(e_row["episode_number"]),
+                "title": e_row["title"],
+                "videoPath": e_row["video_path"],
+                "posterPath": e_row["poster_path"],
+                "resolution": e_row["resolution"],
+                "format": e_row["format"],
+                "audio": e_row["audio"],
+                "audioLabel": e_row["audio_label"],
+                "hasSubtitles": False,
+                "subtitles": [],
+                "isM3u": True,
+                "referer": e_row["referer"],
+                "userAgent": e_row["user_agent"],
+                "overview": e_row["overview"],
+            }
+        return None
+    finally:
+        conn.close()
 
 
 def get_home_carousels(data_dir):
-    with _M3U_LOCK:
-        conn = _connect(data_dir, readonly=True)
-        if conn is None:
-            return {
-                "totals": {"playlistCount": 0, "movieCount": 0, "seriesCount": 0, "episodeCount": 0},
-                "lancamentos": [],
-                "movies4k": [],
-                "seriesFeatured": [],
-            }
-        try:
-            t_row = conn.execute(
-                """
-                SELECT
-                    COUNT(*) AS pl_cnt,
-                    COALESCE(SUM(movie_count), 0) AS m_cnt,
-                    COALESCE(SUM(series_count), 0) AS s_cnt,
-                    COALESCE(SUM(episode_count), 0) AS e_cnt
-                FROM playlists
-                """
-            ).fetchone()
-            totals = {
-                "playlistCount": int(t_row["pl_cnt"] or 0),
-                "movieCount": int(t_row["m_cnt"] or 0),
-                "seriesCount": int(t_row["s_cnt"] or 0),
-                "episodeCount": int(t_row["e_cnt"] or 0),
-            }
+    cache_key = (os.path.realpath(data_dir), get_store_mtime(data_dir), "home")
+    cached = _cache_get(cache_key)
+    if cached is not None:
+        return cached
 
+    conn = _connect(data_dir, readonly=True)
+    if conn is None:
+        return {
+            "totals": {"playlistCount": 0, "movieCount": 0, "seriesCount": 0, "episodeCount": 0},
+            "lancamentos": [],
+            "movies4k": [],
+            "seriesFeatured": [],
+        }
+    try:
+        t_row = conn.execute(
+            """
+            SELECT
+                COUNT(*) AS pl_cnt,
+                COALESCE(SUM(movie_count), 0) AS m_cnt,
+                COALESCE(SUM(series_count), 0) AS s_cnt,
+                COALESCE(SUM(episode_count), 0) AS e_cnt
+            FROM playlists
+            """
+        ).fetchone()
+        totals = {
+            "playlistCount": int(t_row["pl_cnt"] or 0),
+            "movieCount": int(t_row["m_cnt"] or 0),
+            "seriesCount": int(t_row["s_cnt"] or 0),
+            "episodeCount": int(t_row["e_cnt"] or 0),
+        }
+
+        lanc_rows = conn.execute(
+            """
+            SELECT * FROM movies
+            WHERE poster_path != '' AND LOWER(m3u_group) LIKE '%lançament%'
+            ORDER BY rowid ASC LIMIT 24
+            """
+        ).fetchall()
+        if len(lanc_rows) < 6:
             lanc_rows = conn.execute(
-                """
-                SELECT * FROM movies
-                WHERE poster_path != '' AND LOWER(m3u_group) LIKE '%lançament%'
-                ORDER BY rowid ASC LIMIT 24
-                """
-            ).fetchall()
-            if len(lanc_rows) < 6:
-                lanc_rows = conn.execute(
-                    "SELECT * FROM movies WHERE poster_path != '' ORDER BY rowid ASC LIMIT 24"
-                ).fetchall()
-
-            uhd_rows = conn.execute(
-                """
-                SELECT * FROM movies
-                WHERE resolution = '4K' AND poster_path != ''
-                ORDER BY rowid ASC LIMIT 24
-                """
+                "SELECT * FROM movies WHERE poster_path != '' ORDER BY rowid ASC LIMIT 24"
             ).fetchall()
 
+        uhd_rows = conn.execute(
+            """
+            SELECT * FROM movies
+            WHERE resolution = '4K' AND poster_path != ''
+            ORDER BY rowid ASC LIMIT 24
+            """
+        ).fetchall()
+
+        ser_rows = conn.execute(
+            """
+            SELECT * FROM series
+            WHERE poster_path != '' AND (
+                UPPER(m3u_group) LIKE '%NETFLIX%'
+                OR UPPER(m3u_group) LIKE '%AMAZON%'
+                OR UPPER(m3u_group) LIKE '%MAX%'
+                OR UPPER(m3u_group) LIKE '%DISNEY%'
+                OR UPPER(m3u_group) LIKE '%APPLE%'
+            )
+            ORDER BY total_episodes DESC LIMIT 24
+            """
+        ).fetchall()
+        if len(ser_rows) < 6:
             ser_rows = conn.execute(
-                """
-                SELECT * FROM series
-                WHERE poster_path != '' AND (
-                    UPPER(m3u_group) LIKE '%NETFLIX%'
-                    OR UPPER(m3u_group) LIKE '%AMAZON%'
-                    OR UPPER(m3u_group) LIKE '%MAX%'
-                    OR UPPER(m3u_group) LIKE '%DISNEY%'
-                    OR UPPER(m3u_group) LIKE '%APPLE%'
-                )
-                ORDER BY total_episodes DESC LIMIT 24
-                """
+                "SELECT * FROM series WHERE poster_path != '' ORDER BY total_episodes DESC LIMIT 24"
             ).fetchall()
-            if len(ser_rows) < 6:
-                ser_rows = conn.execute(
-                    "SELECT * FROM series WHERE poster_path != '' ORDER BY total_episodes DESC LIMIT 24"
-                ).fetchall()
 
-            return {
-                "totals": totals,
-                "lancamentos": [_movie_row_to_dict(r) for r in lanc_rows],
-                "movies4k": [_movie_row_to_dict(r) for r in uhd_rows],
-                "seriesFeatured": [_series_row_to_dict(r, seasons=None) for r in ser_rows],
-            }
-        except sqlite3.Error:
-            return {
-                "totals": {"playlistCount": 0, "movieCount": 0, "seriesCount": 0, "episodeCount": 0},
-                "lancamentos": [],
-                "movies4k": [],
-                "seriesFeatured": [],
-            }
-        finally:
-            conn.close()
+        result = {
+            "totals": totals,
+            "lancamentos": [_movie_row_to_dict(r) for r in lanc_rows],
+            "movies4k": [_movie_row_to_dict(r) for r in uhd_rows],
+            "seriesFeatured": [_series_row_to_dict(r, seasons=None) for r in ser_rows],
+        }
+        _cache_set(cache_key, result)
+        return result
+    except sqlite3.Error:
+        return {
+            "totals": {"playlistCount": 0, "movieCount": 0, "seriesCount": 0, "episodeCount": 0},
+            "lancamentos": [],
+            "movies4k": [],
+            "seriesFeatured": [],
+        }
+    finally:
+        conn.close()
 
 
 def main():

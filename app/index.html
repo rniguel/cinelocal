@@ -7,6 +7,7 @@
   <title>CineLocal - Home Theater & Streaming</title>
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link rel="preconnect" href="https://image.tmdb.org" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Plus+Jakarta+Sans:wght@500;600;700;800&display=swap" rel="stylesheet" media="print" onload="this.media='all'">
   <noscript><link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Plus+Jakarta+Sans:wght@500;600;700;800&display=swap" rel="stylesheet"></noscript>
   <script defer src="https://cdn.jsdelivr.net/npm/hls.js@1"></script>
@@ -10802,6 +10803,15 @@ function safeMediaUrl(url) {
   return encodeURI(trimmed);
 }
 
+function optimizePosterUrl(url, size = 'w342') {
+  const safe = safeMediaUrl(url);
+  if (!safe) return '';
+  if (safe.includes('image.tmdb.org/t/p/')) {
+    return safe.replace(/\/t\/p\/(?:w600_and_h900_bestv2|original)\//, `/t/p/${size}/`);
+  }
+  return safe;
+}
+
     const CATALOG_PAGE_SIZE = 60;
 
     function cacheM3uItems(items) {
@@ -10827,6 +10837,38 @@ function safeMediaUrl(url) {
         }
       } catch (e) {}
       return null;
+    }
+
+    function prefetchM3uResolve(rawUrl, referer = '', userAgent = '') {
+      if (!rawUrl || !/^https?:\/\//i.test(rawUrl) || !window.location.protocol.startsWith('http')) {
+        return Promise.resolve(null);
+      }
+      const key = `${rawUrl}|${referer || ''}|${userAgent || ''}`;
+      const cached = state.m3uResolvedCache[key];
+      if (cached && (Date.now() - cached.ts) < (cached.data.status === 'error' ? 60000 : 600000)) {
+        return Promise.resolve(cached.data);
+      }
+      if (state._m3uResolvePending[key]) {
+        return state._m3uResolvePending[key];
+      }
+      let qUrl = `/api/m3u/resolve?url=${encodeURIComponent(rawUrl)}`;
+      if (referer) qUrl += `&ref=${encodeURIComponent(referer)}`;
+      if (userAgent) qUrl += `&ua=${encodeURIComponent(userAgent)}`;
+      const p = fetch(qUrl)
+        .then(r => r.json().catch(() => null))
+        .then(data => {
+          delete state._m3uResolvePending[key];
+          if (data) {
+            state.m3uResolvedCache[key] = { ts: Date.now(), data };
+          }
+          return data;
+        })
+        .catch(() => {
+          delete state._m3uResolvePending[key];
+          return null;
+        });
+      state._m3uResolvePending[key] = p;
+      return p;
     }
 
 
@@ -10871,6 +10913,9 @@ function safeMediaUrl(url) {
       m3uSearchTotal: 0,
       m3uSearchHasMore: false,
       m3uStats: { playlistCount: 0, movieCount: 0, seriesCount: 0, episodeCount: 0 },
+      m3uResolvedCache: {},
+      _m3uResolvePending: {},
+      _playSessionSeq: 0,
       heroMedia: null,
       currentPlaying: null, // movie ou episode
       currentEpisodeSeries: null,
@@ -11152,12 +11197,12 @@ function safeMediaUrl(url) {
         });
       }
 
-      // Renderização sob demanda ou ociosa para não sobrecarregar CPU da TV
-      if (!document.body.classList.contains('is-tv')) {
+      // Renderização sob demanda ao abrir Filmes/Séries (evita carregar grids ocultas e 120 capas no boot)
+      if (!document.body.classList.contains('is-tv') && state.activeView !== 'home') {
         const idleSchedule = window.requestIdleCallback || (fn => setTimeout(fn, 180));
         idleSchedule(() => {
-          if (!state.moviesGridRendered) renderMoviesGrid();
-          if (!state.seriesGridRendered) renderSeriesGrid();
+          if (state.activeView === 'movies' && !state.moviesGridRendered) renderMoviesGrid();
+          if (state.activeView === 'series' && !state.seriesGridRendered) renderSeriesGrid();
         });
       }
     });
@@ -13579,6 +13624,9 @@ function safeMediaUrl(url) {
         if (blurEl) blurEl.style.backgroundImage = `url('${posterSrc}')`;
         fetchAndApplyTmdbBackdrop(item);
       }
+      if (!isSeries && item.isM3u && item.videoPath) {
+        prefetchM3uResolve(item.videoPath, item.referer, item.userAgent);
+      }
 
       // 2. Preenche Título & Badges
       const typeBadge = document.getElementById('detailTypeBadge');
@@ -13892,7 +13940,7 @@ function safeMediaUrl(url) {
 
       const currentSeason = series.seasons[seasonIdx] || series.seasons[0];
       const episodes = currentSeason ? currentSeason.episodes : [];
-      const seriesThumb = series.posterPath ? safeMediaUrl(series.posterPath) : '';
+      const seriesThumb = series.posterPath ? optimizePosterUrl(series.posterPath, 'w342') : '';
 
       bottomSection.innerHTML = `
         <div class="detail-episodes-wrap">
@@ -13916,7 +13964,7 @@ function safeMediaUrl(url) {
               if (epProg && epProg.pct >= 2 && epProg.pct < 92 && !epProg.completed) {
                 epProgressHtml = `<div class="card-progress-bar"><div class="card-progress-fill" style="width: ${epProg.pct}%"></div></div>`;
               }
-              const thumbSrc = ep.posterPath ? safeMediaUrl(ep.posterPath) : (series.backdropPath ? safeMediaUrl(series.backdropPath) : seriesThumb);
+              const thumbSrc = ep.posterPath ? optimizePosterUrl(ep.posterPath, 'w342') : (series.backdropPath ? optimizePosterUrl(series.backdropPath, 'w342') : seriesThumb);
 
               return `
                 <div class="detail-episode-card dpad-focusable" tabindex="0" onclick="playDetailEpisode(${seasonIdx}, ${epIdx})">
@@ -14676,7 +14724,7 @@ function safeMediaUrl(url) {
 
               return `
                 <div class="movie-card dpad-focusable" tabindex="0" onclick="${clickAction}" data-id="${item.id}" onmouseenter="setTvFocus(this, false, true)">
-                  <img class="card-poster" src="${safeMediaUrl(item.posterPath || '')}" alt="${escapeHtml(item.title)}" loading="lazy" decoding="async">
+                  <img class="card-poster" src="${optimizePosterUrl(item.posterPath || '', 'w342')}" alt="${escapeHtml(item.title)}" loading="lazy" decoding="async">
                   <span class="card-badge badge-1080p">RESTAM ${remMin} MIN</span>
                   <button class="card-btn-fav-floating" onclick="event.stopPropagation(); clearProgressItem('${item.id}')" title="Remover de Continuar Assistindo" style="font-size: 16px; font-weight: bold; line-height: 1;">
                     &times;
@@ -14736,7 +14784,7 @@ function safeMediaUrl(url) {
 
               return `
                 <div class="movie-card dpad-focusable" tabindex="0" onclick="${clickAction}" data-id="${item.id}" onmouseenter="setTvFocus(this, false, true)">
-                  <img class="card-poster" src="${safeMediaUrl(item.posterPath || '')}" alt="${escapeHtml(item.title)}" loading="lazy" decoding="async">
+                  <img class="card-poster" src="${optimizePosterUrl(item.posterPath || '', 'w342')}" alt="${escapeHtml(item.title)}" loading="lazy" decoding="async">
                   <span class="card-badge" style="background: rgba(16, 185, 129, 0.95); color: #fff; font-weight: 800; display: inline-flex; align-items: center; gap: 4px;">
                     ✓ ASSISTIDO
                   </span>
@@ -14909,7 +14957,7 @@ function safeMediaUrl(url) {
 
                 return `
                   <div class="movie-card dpad-focusable" tabindex="0" onclick="openCinemaReleaseModal(${idx})" data-cinema-idx="${idx}" onmouseenter="setTvFocus(this, false, true)">
-                    <img class="card-poster" src="${safeMediaUrl(item.posterPath || '')}" alt="${escapeHtml(item.title)}" loading="lazy" decoding="async">
+                    <img class="card-poster" src="${optimizePosterUrl(item.posterPath || '', 'w342')}" alt="${escapeHtml(item.title)}" loading="lazy" decoding="async">
                     ${badgeHtml}
                     ${ratingBadge}
                     <div class="card-hover-overlay">
@@ -15185,7 +15233,7 @@ function safeMediaUrl(url) {
 
     function createCardHtml(item, showSeq = false) {
       const isSeries = item.type === 'series';
-      const posterSrc = item.posterPath ? safeMediaUrl(item.posterPath) : '';
+      const posterSrc = item.posterPath ? optimizePosterUrl(item.posterPath, 'w342') : '';
       const safeTitle = escapeHtml(item.title || 'Sem título');
       const qualityClass = isSeries ? 'badge-series' :
                            (item.resolution && item.resolution.includes('4K')) ? 'badge-4k' :
@@ -16547,6 +16595,8 @@ function safeMediaUrl(url) {
       const nextToast = document.getElementById('nextEpisodeToast');
       if (nextToast) nextToast.style.display = 'none';
 
+      const playSeq = ++state._playSessionSeq;
+
       const playerModal = document.getElementById('playerModal');
       if (playerModal) playerModal.classList.remove('is-livetv');
 
@@ -16556,7 +16606,10 @@ function safeMediaUrl(url) {
       }
 
       const video = document.getElementById('mainVideo');
-      if (video) video.onerror = null;
+      if (video) {
+        video.onerror = null;
+        video.setAttribute('crossorigin', 'anonymous');
+      }
 
       document.getElementById('playerTitle').innerText = isEpisode 
         ? `${state.currentEpisodeSeries.series.title} • ${media.title}` 
@@ -16641,22 +16694,65 @@ function safeMediaUrl(url) {
           }
         });
         window.currentHlsInstance = hls;
-      } else {
-        video.src = playUrl;
-        if (isRemoteUrl) {
+      } else if (isRemoteUrl && !isHlsVod && isHttpOrigin) {
+        const key = `${rawPath}|${media.referer || ''}|${media.userAgent || ''}`;
+        if (!state.m3uResolvedCache[key]) {
+          showToast('⚡ Conectando ao vídeo...');
+        }
+        prefetchM3uResolve(rawPath, media.referer, media.userAgent).then(resolved => {
+          if (playSeq !== state._playSessionSeq) return;
+          if (resolved && resolved.status === 'error') {
+            showToast(`⚠️ ${resolved.message || 'Vídeo indisponível na origem.'}${state.vlcAvailable ? ' Tente outro título ou Abrir no VLC.' : ''}`);
+            return;
+          }
+          if (resolved && resolved.status === 'ok' && resolved.isHls && window.Hls && Hls.isSupported()) {
+            const hlsUrl = getLiveStreamUrl(resolved.finalUrl || rawPath, media.referer, media.userAgent);
+            const hls = new Hls({ startPosition: targetTime > 0 ? targetTime : -1, maxBufferLength: 30, maxMaxBufferLength: 60 });
+            hls.loadSource(hlsUrl);
+            hls.attachMedia(video);
+            hls.on(Hls.Events.MANIFEST_PARSED, () => {
+              video.playbackRate = state.playbackSpeed || 1.0;
+              video.play().catch(() => {});
+            });
+            window.currentHlsInstance = hls;
+            return;
+          }
+          const directUrl = (resolved && resolved.status === 'ok' && resolved.finalUrl) ? safeMediaUrl(resolved.finalUrl) : playUrl;
+          if (resolved && resolved.status === 'ok' && !resolved.corsAllowed) {
+            video.removeAttribute('crossorigin');
+          } else {
+            video.setAttribute('crossorigin', 'anonymous');
+          }
+          video.src = directUrl;
           video.onerror = () => {
-            if (!media._triedFfmpegFallback && state.ffmpegAvailable && !state.isTranscoding && isHttpOrigin) {
+            if (playSeq !== state._playSessionSeq) return;
+            if (!media._triedFfmpegFallback && state.ffmpegAvailable && !state.isTranscoding) {
               media._triedFfmpegFallback = true;
               state.isTranscoding = true;
               state.transcodeOffset = targetTime || 0;
-              showToast('🔄 Convertendo stream via FFmpeg para compatibilidade web...');
-              video.src = `/api/stream?url=${encodeURIComponent(rawPath)}&ss=${encodeURIComponent(targetTime || 0)}&title=${encodeURIComponent(media.title || 'M3U8')}`;
+              const needsTranscode = Boolean(resolved && resolved.isHevc);
+              showToast(needsTranscode
+                ? '🔄 Vídeo 4K HEVC: convertendo para o navegador (ou clique em Abrir no VLC)...'
+                : '🔄 Convertendo áudio/formato via FFmpeg...');
+              video.setAttribute('crossorigin', 'anonymous');
+              const srcTarget = (resolved && resolved.finalUrl) ? resolved.finalUrl : rawPath;
+              video.src = `/api/stream?url=${encodeURIComponent(srcTarget)}&ss=${encodeURIComponent(targetTime || 0)}${needsTranscode ? '&transcode=1' : ''}&title=${encodeURIComponent(media.title || 'M3U8')}`;
               video.play().catch(() => {});
             } else {
               showToast(state.vlcAvailable
                 ? '⚠️ Formato não suportado direto no navegador. Use "Abrir no VLC".'
                 : '⚠️ Erro ao reproduzir stream remoto.');
             }
+          };
+          video.play().catch(() => {});
+        });
+      } else {
+        video.src = playUrl;
+        if (isRemoteUrl) {
+          video.onerror = () => {
+            showToast(state.vlcAvailable
+              ? '⚠️ Erro ao reproduzir stream. Tente "Abrir no VLC".'
+              : '⚠️ Erro ao reproduzir stream remoto.');
           };
         }
       }
@@ -16831,6 +16927,7 @@ function safeMediaUrl(url) {
     }
 
     function closePlayer() {
+      state._playSessionSeq++;
       const pModal = document.getElementById('playerModal');
       if (pModal) pModal.classList.remove('is-livetv');
       const guideRail = document.getElementById('liveTvQuickGuideRail');
@@ -16850,6 +16947,7 @@ function safeMediaUrl(url) {
 
       const video = document.getElementById('mainVideo');
       if (video) {
+        video.onerror = null;
         const effTime = getEffectiveCurrentTime();
         const effDur = getEffectiveDuration();
         if (state.currentPlaying && effDur > 0) {
@@ -17834,7 +17932,8 @@ function safeMediaUrl(url) {
         tooltip.style.left = `${pos * 100}%`;
         timeEl.innerText = formatTime(targetTime);
 
-        if (previewVideo && state.currentPlaying && !state.isTranscoding) {
+        const isRemotePlaying = state.currentPlaying && (state.currentPlaying.isM3u || /^https?:\/\//i.test(state.currentPlaying.videoPath || ''));
+        if (previewVideo && state.currentPlaying && !state.isTranscoding && !isRemotePlaying) {
           if (previewVideo.src !== mainVideo.currentSrc) {
             previewVideo.src = mainVideo.currentSrc;
           }

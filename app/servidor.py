@@ -250,6 +250,13 @@ def is_safe_url(raw_url, allow_local_torrent=False):
     except ValueError:
         pass
 
+    dns_key = (hostname, port)
+    now_dns = time.time()
+    with _DNS_SAFE_LOCK:
+        cached_dns = _DNS_SAFE_CACHE.get(dns_key)
+        if cached_dns and (now_dns - cached_dns["ts"]) < 300:
+            return cached_dns["val"]
+
     try:
         infos = socket.getaddrinfo(hostname, port, type=socket.SOCK_STREAM)
     except (socket.gaierror, OSError):
@@ -265,9 +272,19 @@ def is_safe_url(raw_url, allow_local_torrent=False):
         except ValueError:
             return (False, "Endereço IP inválido", 403)
         if _is_blocked_ip(ip_obj):
-            return (False, "Acesso a endereços privados/locais bloqueado", 403)
+            res_dns = (False, "Acesso a endereços privados/locais bloqueado", 403)
+            with _DNS_SAFE_LOCK:
+                if len(_DNS_SAFE_CACHE) >= 512:
+                    _DNS_SAFE_CACHE.pop(next(iter(_DNS_SAFE_CACHE)))
+                _DNS_SAFE_CACHE[dns_key] = {"ts": now_dns, "val": res_dns}
+            return res_dns
 
-    return (True, "", 200)
+    res_dns = (True, "", 200)
+    with _DNS_SAFE_LOCK:
+        if len(_DNS_SAFE_CACHE) >= 512:
+            _DNS_SAFE_CACHE.pop(next(iter(_DNS_SAFE_CACHE)))
+        _DNS_SAFE_CACHE[dns_key] = {"ts": now_dns, "val": res_dns}
+    return res_dns
 
 class SafeRedirectHandler(urllib.request.HTTPRedirectHandler):
     """Bloqueia redirecionamentos HTTP para protocolos não permitidos ou IPs internos."""
@@ -987,6 +1004,10 @@ _RUNTIME_CAP_LOCK = threading.Lock()
 _RUNTIME_CAP_CACHE = {"ts": 0.0, "data": None}
 _STATIC_ASSET_LOCK = threading.Lock()
 _STATIC_ASSET_CACHE = {}
+_DNS_SAFE_LOCK = threading.Lock()
+_DNS_SAFE_CACHE = {}
+_RESOLVED_VOD_LOCK = threading.Lock()
+_RESOLVED_VOD_CACHE = {}
 _COMPRESSIBLE_EXTS = {'.html', '.js', '.json', '.css', '.svg', '.srt', '.vtt'}
 _IMAGE_EXTS = {'.jpg', '.jpeg', '.png', '.webp', '.ico', '.gif'}
 
@@ -1010,6 +1031,11 @@ def clear_runtime_caches():
         _RUNTIME_CAP_CACHE["data"] = None
     with _STATIC_ASSET_LOCK:
         _STATIC_ASSET_CACHE.clear()
+    with _DNS_SAFE_LOCK:
+        _DNS_SAFE_CACHE.clear()
+    with _RESOLVED_VOD_LOCK:
+        _RESOLVED_VOD_CACHE.clear()
+    m3u_catalog.clear_query_cache()
 
 def invalidate_catalog_cache():
     """Invalida o cache do catálogo em memória (ex.: após importar ou remover lista M3U)."""
@@ -1380,6 +1406,102 @@ def start_mdns_responder(ip_address, host="cinelocal"):
 
     t = threading.Thread(target=_mdns_worker, daemon=True)
     t.start()
+
+def _get_cached_resolved_vod(target_url, referer="", user_agent=""):
+    key = (target_url, referer or "", user_agent or "")
+    now = time.time()
+    with _RESOLVED_VOD_LOCK:
+        entry = _RESOLVED_VOD_CACHE.get(key)
+        if not entry:
+            return None
+        ttl = 60 if entry.get("status_http", 200) >= 400 else 900
+        if (now - entry["ts"]) < ttl:
+            return entry
+        _RESOLVED_VOD_CACHE.pop(key, None)
+    return None
+
+def _set_cached_resolved_vod(target_url, referer, user_agent, payload, status_http):
+    key = (target_url, referer or "", user_agent or "")
+    with _RESOLVED_VOD_LOCK:
+        if len(_RESOLVED_VOD_CACHE) >= 512:
+            _RESOLVED_VOD_CACHE.pop(next(iter(_RESOLVED_VOD_CACHE)))
+        _RESOLVED_VOD_CACHE[key] = {
+            "ts": time.time(),
+            "payload": dict(payload),
+            "status_http": status_http,
+        }
+
+def resolve_m3u_vod_url(target_url, referer=None, user_agent=None):
+    """Resolve redirecionamentos, cabeçalhos CORS, disponibilidade HTTP e codec HEVC dos primeiros 64 KB."""
+    ok, err_msg, status_code = is_safe_url(target_url, allow_local_torrent=False)
+    if not ok:
+        return {"status": "error", "httpStatus": status_code, "message": err_msg}, status_code
+
+    ref_clean = re.sub(r'[\r\n\x00]', '', referer or '').strip() if referer else ""
+    if ref_clean and not ref_clean.lower().startswith(('http://', 'https://')):
+        ref_clean = ""
+    ua_clean = re.sub(r'[\r\n\x00]', '', user_agent or '').strip() if user_agent else ""
+
+    cached = _get_cached_resolved_vod(target_url, ref_clean, ua_clean)
+    if cached is not None:
+        out = dict(cached["payload"])
+        out["cached"] = True
+        return out, cached["status_http"]
+
+    parsed_target = urllib.parse.urlparse(target_url)
+    origin_target = f"{parsed_target.scheme}://{parsed_target.netloc}"
+    req_headers = {
+        'User-Agent': ua_clean or 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/126.0 Safari/537.36',
+        'Accept': '*/*',
+        'Referer': ref_clean or (origin_target + '/'),
+        'Origin': origin_target,
+        'Range': 'bytes=0-65535',
+    }
+    req = urllib.request.Request(target_url, headers=req_headers)
+    opener = urllib.request.build_opener(SafeRedirectHandler())
+    try:
+        with opener.open(req, timeout=12) as resp:
+            final_url = resp.geturl()
+            content_type = resp.headers.get('Content-Type', '')
+            acao = (resp.headers.get('Access-Control-Allow-Origin') or '').strip()
+            accept_ranges = 'bytes' in (resp.headers.get('Accept-Ranges', '') or '').lower() or resp.status == 206
+            head_buf = resp.read(65536)
+            is_hls = (
+                'mpegurl' in content_type.lower()
+                or '.m3u8' in target_url.lower()
+                or '.m3u8' in final_url.lower()
+                or head_buf.startswith(b'#EXTM3U')
+            )
+            is_hevc = (b'hvc1' in head_buf or b'hev1' in head_buf)
+            payload = {
+                "status": "ok",
+                "httpStatus": resp.status,
+                "finalUrl": final_url,
+                "contentType": content_type,
+                "corsAllowed": (acao == '*'),
+                "acceptRanges": accept_ranges,
+                "isHls": is_hls,
+                "isHevc": is_hevc,
+                "cached": False,
+            }
+            _set_cached_resolved_vod(target_url, ref_clean, ua_clean, payload, 200)
+            return payload, 200
+    except urllib.error.HTTPError as he:
+        err_payload = {
+            "status": "error",
+            "httpStatus": he.code,
+            "message": f"Vídeo indisponível na origem (HTTP {he.code})",
+            "cached": False,
+        }
+        if he.code in (403, 404, 410):
+            _set_cached_resolved_vod(target_url, ref_clean, ua_clean, err_payload, he.code)
+        return err_payload, he.code
+    except urllib.error.URLError as ue:
+        reason_str = str(getattr(ue, 'reason', ue))
+        st = 403 if 'BLOQUEADO:' in reason_str else 502
+        return {"status": "error", "httpStatus": st, "message": f"Falha ao conectar ao vídeo: {reason_str}"}, st
+    except Exception as e:
+        return {"status": "error", "httpStatus": 502, "message": f"Falha ao conectar ao vídeo: {e}"}, 502
 
 class CineLocalStreamingHandler(http.server.SimpleHTTPRequestHandler):
     protocol_version = "HTTP/1.1"
@@ -2130,7 +2252,16 @@ class CineLocalStreamingHandler(http.server.SimpleHTTPRequestHandler):
             ua_param = re.sub(r'[\r\n\x00]', '', ua_param).strip() or None
 
         try:
-            parsed_target = urllib.parse.urlparse(target_url)
+            effective_target_url = target_url
+            cached_vod = _get_cached_resolved_vod(target_url, ref_param or "", ua_param or "")
+            if cached_vod and cached_vod.get("status_http") == 200:
+                c_payload = cached_vod.get("payload") or {}
+                if c_payload.get("finalUrl") and not c_payload.get("isHls"):
+                    ok_c, _, _ = is_safe_url(c_payload["finalUrl"], allow_local_torrent=False)
+                    if ok_c:
+                        effective_target_url = c_payload["finalUrl"]
+
+            parsed_target = urllib.parse.urlparse(effective_target_url)
             origin_target = f"{parsed_target.scheme}://{parsed_target.netloc}"
 
             # Preserva ou atribui o Referer e Origin adequados para evitar 403 Forbidden em CDNs protegidos
@@ -2150,7 +2281,7 @@ class CineLocalStreamingHandler(http.server.SimpleHTTPRequestHandler):
             if 'Range' in self.headers:
                 req_headers['Range'] = self.headers['Range']
 
-            req = urllib.request.Request(target_url, headers=req_headers)
+            req = urllib.request.Request(effective_target_url, headers=req_headers)
             opener = urllib.request.build_opener(SafeRedirectHandler())
             with opener.open(req, timeout=20) as resp:
                 final_url = resp.geturl()
@@ -2159,9 +2290,28 @@ class CineLocalStreamingHandler(http.server.SimpleHTTPRequestHandler):
                 is_m3u8 = (
                     'mpegurl' in content_type.lower() or
                     'application/x-mpegurl' in content_type.lower() or
-                    '.m3u8' in target_url.lower() or
+                    '.m3u8' in effective_target_url.lower() or
                     '.m3u8' in final_url.lower()
                 )
+                if not is_m3u8 and final_url != target_url and resp.status in (200, 206):
+                    acao = (resp.headers.get('Access-Control-Allow-Origin') or '').strip()
+                    _set_cached_resolved_vod(
+                        target_url,
+                        ref_param or "",
+                        ua_param or "",
+                        {
+                            "status": "ok",
+                            "httpStatus": resp.status,
+                            "finalUrl": final_url,
+                            "contentType": content_type,
+                            "corsAllowed": (acao == '*'),
+                            "acceptRanges": 'bytes' in (resp.headers.get('Accept-Ranges', '') or '').lower() or resp.status == 206,
+                            "isHls": False,
+                            "isHevc": False,
+                            "cached": False,
+                        },
+                        200,
+                    )
 
                 # Parâmetros de preservação de cabeçalho para reescrever em todas as URLs filhas
                 extra_qs = ''
@@ -2260,7 +2410,14 @@ class CineLocalStreamingHandler(http.server.SimpleHTTPRequestHandler):
                         self.connection.settimeout(30)
                     except OSError:
                         pass
-                    shutil.copyfileobj(resp, self.wfile, length=128 * 1024)
+                    try:
+                        while True:
+                            chunk = resp.read(65536)
+                            if not chunk:
+                                break
+                            self.wfile.write(chunk)
+                    except (BrokenPipeError, ConnectionResetError, ConnectionAbortedError, OSError):
+                        pass
 
         except urllib.error.URLError as e:
             reason_str = str(getattr(e, 'reason', e))
@@ -2526,6 +2683,20 @@ class CineLocalStreamingHandler(http.server.SimpleHTTPRequestHandler):
             self.send_json({"status": "ok", "item": item}, is_head=is_head)
             return
 
+        if parsed.path == '/api/m3u/resolve':
+            q_params = urllib.parse.parse_qs(parsed.query)
+            target_url = q_params.get('url', [''])[0].strip()
+            if not target_url:
+                self.send_json({"status": "error", "message": "Parâmetro 'url' obrigatório"}, status=400, is_head=is_head)
+                return
+            ref_param = q_params.get('ref', [None])[0] or q_params.get('referer', [None])[0]
+            ua_param = q_params.get('ua', [None])[0] or q_params.get('agent', [None])[0]
+            res_payload, res_status = resolve_m3u_vod_url(target_url, referer=ref_param, user_agent=ua_param)
+            if res_status == 403 and 'httpStatus' in res_payload and 'bloqueado' in res_payload.get('message', '').lower():
+                log_event("⚠️", "SEGURANÇA", f"SSRF bloqueado em /api/m3u/resolve: {target_url}")
+            self.send_json(res_payload, status=res_status, is_head=is_head)
+            return
+
         # Estado global do usuário (Progresso, Favoritos e Assistidos)
         if parsed.path == '/api/user_state':
             state_data = load_user_state()
@@ -2754,8 +2925,17 @@ class CineLocalStreamingHandler(http.server.SimpleHTTPRequestHandler):
                     self.send_error(500, 'FFmpeg não disponível para streaming')
                     return
 
+                transcode_video = query_params.get('transcode', ['0'])[0] in ('1', 'true', 'True')
+
                 if stream_url:
                     input_source = stream_url
+                    cached_vod = _get_cached_resolved_vod(stream_url)
+                    if cached_vod and cached_vod.get("status_http") == 200:
+                        c_url = (cached_vod.get("payload") or {}).get("finalUrl")
+                        if c_url:
+                            ok_c, _, _ = is_safe_url(c_url, allow_local_torrent=True)
+                            if ok_c:
+                                input_source = c_url
                     movie_name = query_params.get('title', ['Stream de Torrent'])[0]
                     audio_idx = 0
                     map_audio = "0:a:0?"
@@ -2781,9 +2961,9 @@ class CineLocalStreamingHandler(http.server.SimpleHTTPRequestHandler):
                     self.end_headers()
                     return
 
-                log_event("🔊", "DIRECT STREAM", f"Remuxando stream AAC para '{movie_name}' ({client_ip})")
+                log_event("🔊", "DIRECT STREAM", f"{'Transcodificando H264+AAC' if transcode_video else 'Remuxando stream AAC'} para '{movie_name}' ({client_ip})")
 
-                # Monta comando FFmpeg Direct Stream (Vídeo cópia 100%, Áudio AAC estéreo)
+                # Monta comando FFmpeg Direct Stream (cópia de vídeo ou transcodificação H.264 para HEVC + Áudio AAC)
                 cmd = [
                     ffmpeg_bin,
                     "-nostdin",
@@ -2793,11 +2973,16 @@ class CineLocalStreamingHandler(http.server.SimpleHTTPRequestHandler):
                 ]
                 if stream_url:
                     cmd.extend(["-probesize", "1000000", "-analyzeduration", "1000000", "-fflags", "+nobuffer+discardcorrupt", "-protocol_whitelist", "http,https,tcp,tls,crypto"])
+                video_codec_args = (
+                    ["-c:v", "libx264", "-preset", "ultrafast", "-crf", "23", "-pix_fmt", "yuv420p"]
+                    if transcode_video
+                    else ["-c:v", "copy"]
+                )
                 cmd.extend([
                     "-i", input_source,
                     "-map", "0:v:0",
                     "-map", map_audio,
-                    "-c:v", "copy",
+                    *video_codec_args,
                     "-c:a", "aac",
                     "-b:a", "192k",
                     "-ac", "2",
