@@ -1,4 +1,5 @@
 # -*- coding: utf-8 -*-
+import gzip
 import http.client
 import json
 import os
@@ -42,9 +43,10 @@ class CineLocalServerSecurityAndStabilityTests(unittest.TestCase):
         os.makedirs(os.path.join(cls.user_videos_dir, "Filme Salvo (2025)"), exist_ok=True)
         os.makedirs(os.path.join(cls.user_videos_dir, ".cache"), exist_ok=True)
 
-        # Arquivos estáticos públicos permitidos
+        # Arquivos estáticos públicos permitidos (> 1 KB para exercitar gzip + ETag)
+        cls.index_html_content = "<html><body>" + ("CineLocal UI " * 200) + "</body></html>"
         with open(os.path.join(cls.app_dir, "index.html"), "w", encoding="utf-8") as f:
-            f.write("<html><body>CineLocal</body></html>")
+            f.write(cls.index_html_content)
         with open(os.path.join(cls.app_dir, "remote.html"), "w", encoding="utf-8") as f:
             f.write("<html><body>Remote</body></html>")
         with open(os.path.join(cls.app_dir, "iptv_verified.json"), "w", encoding="utf-8") as f:
@@ -97,6 +99,7 @@ class CineLocalServerSecurityAndStabilityTests(unittest.TestCase):
         servidor.USER_STATE_FILE = os.path.join(cls.data_dir, "user_state.json")
         servidor.USER_CINELOCAL_DIR = cls.user_videos_dir
         servidor.CINEMA_CACHE_FILE = os.path.join(cls.data_dir, "cinema_releases.json")
+        servidor.clear_runtime_caches()
 
         cls.httpd = servidor.ThreadingServer(("127.0.0.1", 0), servidor.CineLocalStreamingHandler)
         cls.port = cls.httpd.server_address[1]
@@ -107,6 +110,7 @@ class CineLocalServerSecurityAndStabilityTests(unittest.TestCase):
     def tearDownClass(cls):
         cls.httpd.shutdown()
         cls.httpd.server_close()
+        servidor.clear_runtime_caches()
         for k, v in cls._orig_attrs.items():
             setattr(servidor, k, v)
         cls.tmp.cleanup()
@@ -353,6 +357,70 @@ class CineLocalServerSecurityAndStabilityTests(unittest.TestCase):
                 time.sleep(0.02)
             self.assertFalse(tools_manager.TOOLS_STATE["tmdb"]["running"])
             self.assertIn("Erro ao enriquecer metadados", tools_manager.TOOLS_STATE["tmdb"]["message"])
+
+    def test_08_http11_keep_alive_gzip_and_etag_304(self):
+        # Reutiliza a mesma conexão HTTP/1.1 Keep-Alive em múltiplas requisições
+        conn = http.client.HTTPConnection("127.0.0.1", self.port, timeout=4)
+        try:
+            conn.request("GET", "/app/index.html", headers={"Accept-Encoding": "gzip"})
+            r1 = conn.getresponse()
+            b1 = r1.read()
+            h1 = {k.lower(): v for k, v in r1.getheaders()}
+            self.assertEqual(r1.status, 200)
+            self.assertEqual(h1.get("content-encoding"), "gzip")
+            self.assertIn("etag", h1)
+            self.assertLess(len(b1), len(self.index_html_content.encode("utf-8")))
+            self.assertEqual(gzip.decompress(b1).decode("utf-8"), self.index_html_content)
+
+            # Segunda requisição na MESMA conexão com If-None-Match -> 304 Not Modified
+            conn.request("GET", "/app/index.html", headers={"Accept-Encoding": "gzip", "If-None-Match": h1["etag"]})
+            r2 = conn.getresponse()
+            b2 = r2.read()
+            self.assertEqual(r2.status, 304)
+            self.assertEqual(b2, b"")
+
+            # Range request na MESMA conexão NÃO deve vir comprimida com gzip
+            conn.request("GET", "/media/filmes/sample.mp4", headers={"Accept-Encoding": "gzip", "Range": "bytes=100-199"})
+            r3 = conn.getresponse()
+            b3 = r3.read()
+            h3 = {k.lower(): v for k, v in r3.getheaders()}
+            self.assertEqual(r3.status, 206)
+            self.assertNotIn("content-encoding", h3)
+            self.assertEqual(b3, self.sample_bytes[100:200])
+
+            # POST /api/remote/action na MESMA conexão Keep-Alive
+            conn.request(
+                "POST",
+                "/api/remote/action",
+                body=json.dumps({"action": "right"}).encode("utf-8"),
+                headers={"Content-Type": "application/json"},
+            )
+            r4 = conn.getresponse()
+            b4 = r4.read()
+            self.assertEqual(r4.status, 200)
+            self.assertEqual(json.loads(b4)["status"], "ok")
+        finally:
+            conn.close()
+
+    def test_09_user_state_memory_cache_and_monotonic_remote_ids(self):
+        # IDs de comandos do controle remoto são estritamente crescentes mesmo em rajada rápida
+        ids = [servidor.REMOTE_HUB.dispatch("right")["id"] for _ in range(25)]
+        self.assertEqual(ids, sorted(set(ids)))
+
+        # Cache em memória evita releitura do disco quando o arquivo não mudou
+        servidor.clear_runtime_caches()
+        first = servidor.load_user_state()
+        with mock.patch("builtins.open", side_effect=AssertionError("should serve from memory cache")):
+            second = servidor.load_user_state()
+        self.assertEqual(first, second)
+
+        # Nova gravação atualiza cache imediatamente
+        updated = dict(first)
+        updated["favorites"] = list(first.get("favorites", [])) + ["cached-fav-test"]
+        servidor.save_user_state(updated)
+        with mock.patch("builtins.open", side_effect=AssertionError("should reflect updated memory cache")):
+            third = servidor.load_user_state()
+        self.assertIn("cached-fav-test", third["favorites"])
 
 
 if __name__ == "__main__":
