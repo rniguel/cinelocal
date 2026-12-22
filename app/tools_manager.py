@@ -61,78 +61,82 @@ def run_tmdb_enricher(api_key=""):
         TOOLS_STATE["tmdb"]["running"] = True
         TOOLS_STATE["tmdb"]["message"] = "Identificando títulos locais..."
         TOOLS_STATE["tmdb"]["processed"] = 0
+        try:
+            # Carrega cache existente
+            cache = {}
+            if os.path.exists(TMDB_CACHE_FILE):
+                try:
+                    with open(TMDB_CACHE_FILE, 'r', encoding='utf-8') as f:
+                        cache = json.load(f)
+                except Exception:
+                    cache = {}
 
-        # Carrega cache existente
-        cache = {}
-        if os.path.exists(TMDB_CACHE_FILE):
+            # Coleta filmes
+            items = []
+            if os.path.exists(FILMES_DIR):
+                for root, dirs, files in os.walk(FILMES_DIR):
+                    video_files = [f for f in files if f.lower().endswith(('.mkv', '.mp4', '.avi', '.webm'))]
+                    if video_files:
+                        folder_name = os.path.basename(root)
+                        items.append((root, folder_name))
+
+            TOOLS_STATE["tmdb"]["total"] = len(items)
+
+            for idx, (root, folder_name) in enumerate(items):
+                TOOLS_STATE["tmdb"]["processed"] = idx + 1
+                TOOLS_STATE["tmdb"]["currentTitle"] = folder_name
+                clean_title = re.sub(r'\s*\(\d{4}\).*', '', folder_name).strip()
+                clean_title = re.sub(r'^\d+\s*-\s*', '', clean_title).strip()
+                cache_key = f"movie_{clean_title}"
+
+                if cache_key in cache:
+                    continue
+
+                # Busca no Cinemeta (sem necessidade de API key)
+                try:
+                    search_url = f"https://v3-cinemeta.strem.io/catalog/movie/top/search={urllib.parse.quote(clean_title)}.json"
+                    req = urllib.request.Request(search_url, headers={'User-Agent': 'Mozilla/5.0 (CineLocal/2.5)'})
+                    with urllib.request.urlopen(req, timeout=5) as res:
+                        data = json.loads(res.read().decode('utf-8'))
+                        metas = data.get('metas', [])
+                        if metas:
+                            top = metas[0]
+                            poster_url = top.get('poster', '')
+                            cache[cache_key] = {
+                                "title": top.get('name', clean_title),
+                                "overview": top.get('description', ''),
+                                "rating": top.get('imdbRating', 'N/A'),
+                                "year": top.get('year', ''),
+                                "genres": top.get('genres', []),
+                                "poster": poster_url,
+                                "imdb_id": top.get('id', '')
+                            }
+                            # Baixa poster se não existir
+                            poster_file = os.path.join(root, 'poster.jpg')
+                            if not os.path.exists(poster_file) and isinstance(poster_url, str) and poster_url.startswith(('http://', 'https://')):
+                                try:
+                                    p_req = urllib.request.Request(poster_url, headers={'User-Agent': 'Mozilla/5.0 (CineLocal/2.5)'})
+                                    with urllib.request.urlopen(p_req, timeout=8) as p_res:
+                                        with open(poster_file, 'wb') as pf:
+                                            pf.write(p_res.read())
+                                except Exception:
+                                    pass
+                    time.sleep(0.3)
+                except Exception:
+                    pass
+
+            # Salva cache
             try:
-                with open(TMDB_CACHE_FILE, 'r', encoding='utf-8') as f:
-                    cache = json.load(f)
-            except Exception:
-                cache = {}
-
-        # Coleta filmes
-        items = []
-        if os.path.exists(FILMES_DIR):
-            for root, dirs, files in os.walk(FILMES_DIR):
-                video_files = [f for f in files if f.lower().endswith(('.mkv', '.mp4', '.avi', '.webm'))]
-                if video_files:
-                    folder_name = os.path.basename(root)
-                    items.append((root, folder_name))
-
-        TOOLS_STATE["tmdb"]["total"] = len(items)
-
-        for idx, (root, folder_name) in enumerate(items):
-            TOOLS_STATE["tmdb"]["processed"] = idx + 1
-            TOOLS_STATE["tmdb"]["currentTitle"] = folder_name
-            clean_title = re.sub(r'\s*\(\d{4}\).*', '', folder_name).strip()
-            clean_title = re.sub(r'^\d+\s*-\s*', '', clean_title).strip()
-            cache_key = f"movie_{clean_title}"
-
-            if cache_key in cache:
-                continue
-
-            # Busca no Cinemeta (sem necessidade de API key)
-            try:
-                search_url = f"https://v3-cinemeta.strem.io/catalog/movie/top/search={urllib.parse.quote(clean_title)}.json"
-                req = urllib.request.Request(search_url, headers={'User-Agent': 'Mozilla/5.0 (CineLocal/2.5)'})
-                with urllib.request.urlopen(req, timeout=5) as res:
-                    data = json.loads(res.read().decode('utf-8'))
-                    metas = data.get('metas', [])
-                    if metas:
-                        top = metas[0]
-                        cache[cache_key] = {
-                            "title": top.get('name', clean_title),
-                            "overview": top.get('description', ''),
-                            "rating": top.get('imdbRating', 'N/A'),
-                            "year": top.get('year', ''),
-                            "genres": top.get('genres', []),
-                            "poster": top.get('poster', ''),
-                            "imdb_id": top.get('id', '')
-                        }
-                        # Baixa poster se não existir
-                        poster_file = os.path.join(root, 'poster.jpg')
-                        if not os.path.exists(poster_file) and top.get('poster'):
-                            try:
-                                p_req = urllib.request.Request(top.get('poster'), headers={'User-Agent': 'Mozilla/5.0 (CineLocal/2.5)'})
-                                with urllib.request.urlopen(p_req, timeout=8) as p_res:
-                                    with open(poster_file, 'wb') as pf:
-                                        pf.write(p_res.read())
-                            except Exception:
-                                pass
-                time.sleep(0.3)
+                with open(TMDB_CACHE_FILE, 'w', encoding='utf-8') as f:
+                    json.dump(cache, f, ensure_ascii=False, indent=2)
             except Exception:
                 pass
 
-        # Salva cache
-        try:
-            with open(TMDB_CACHE_FILE, 'w', encoding='utf-8') as f:
-                json.dump(cache, f, ensure_ascii=False, indent=2)
-        except Exception:
-            pass
-
-        TOOLS_STATE["tmdb"]["message"] = f"Metadados enriquecidos para {len(items)} títulos."
-        TOOLS_STATE["tmdb"]["running"] = False
+            TOOLS_STATE["tmdb"]["message"] = f"Metadados enriquecidos para {len(items)} títulos."
+        except Exception as e:
+            TOOLS_STATE["tmdb"]["message"] = f"Erro ao enriquecer metadados: {e}"
+        finally:
+            TOOLS_STATE["tmdb"]["running"] = False
 
     th = threading.Thread(target=_worker, daemon=True)
     th.start()
