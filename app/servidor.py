@@ -7,6 +7,10 @@ e integração com VLC para reprodução de formatos avançados (Dolby TrueHD, A
 import http.server
 import socketserver
 import atexit
+import copy
+import gzip
+import hashlib
+import io
 import ipaddress
 import math
 import os
@@ -761,6 +765,7 @@ class RemoteControllerHub:
         self.listeners = []
         self.lock = threading.Lock()
         self.history = []
+        self._last_id = 0
 
     def subscribe(self):
         q = queue.Queue(maxsize=40)
@@ -775,13 +780,15 @@ class RemoteControllerHub:
 
     def dispatch(self, action, payload=None, target=None):
         target_val = target or (payload.get('target') if isinstance(payload, dict) else '') or ''
-        event = {
-            "action": action,
-            "payload": payload or {},
-            "target": target_val,
-            "id": int(time.time() * 1000)
-        }
         with self.lock:
+            now_ms = int(time.time() * 1000)
+            self._last_id = max(now_ms, self._last_id + 1)
+            event = {
+                "action": action,
+                "payload": payload or {},
+                "target": target_val,
+                "id": self._last_id
+            }
             self.history.append(event)
             if len(self.history) > 60:
                 self.history.pop(0)
@@ -811,13 +818,27 @@ def get_tmdb_api_key():
         or DEFAULT_TMDB_API_KEY
     ).strip()
 
+_USER_STATE_CACHE = None
+_USER_STATE_PATH = None
+_USER_STATE_MTIME = None
+
 def load_user_state():
-    """Carrega o progresso e favoritos globais sincronizados entre dispositivos com thread-lock."""
+    """Carrega o progresso e favoritos globais sincronizados entre dispositivos com cache em memória e thread-lock."""
+    global _USER_STATE_CACHE, _USER_STATE_PATH, _USER_STATE_MTIME
     if not os.path.exists(DATA_DIR):
         os.makedirs(DATA_DIR, exist_ok=True)
     with USER_STATE_LOCK:
         if os.path.exists(USER_STATE_FILE):
             try:
+                st = os.stat(USER_STATE_FILE)
+                stat_key = (st.st_mtime_ns, st.st_size)
+                if (
+                    _USER_STATE_CACHE is not None
+                    and _USER_STATE_PATH == USER_STATE_FILE
+                    and _USER_STATE_MTIME == stat_key
+                ):
+                    return copy.deepcopy(_USER_STATE_CACHE)
+
                 with open(USER_STATE_FILE, "r", encoding="utf-8") as f:
                     data = json.load(f)
                     if not isinstance(data, dict):
@@ -828,6 +849,9 @@ def load_user_state():
                         data["favorites"] = []
                     if "watchedList" not in data:
                         data["watchedList"] = {}
+                    _USER_STATE_CACHE = copy.deepcopy(data)
+                    _USER_STATE_PATH = USER_STATE_FILE
+                    _USER_STATE_MTIME = stat_key
                     return data
             except Exception:
                 pass
@@ -893,7 +917,8 @@ def get_cinema_releases():
         return {"status": "error", "releases": []}
 
 def save_user_state(state_data):
-    """Persiste o progresso e favoritos globais em disco de forma atômica e thread-safe."""
+    """Persiste o progresso e favoritos globais em disco de forma atômica, atualizando o cache em memória."""
+    global _USER_STATE_CACHE, _USER_STATE_PATH, _USER_STATE_MTIME
     if not os.path.exists(DATA_DIR):
         os.makedirs(DATA_DIR, exist_ok=True)
     with USER_STATE_LOCK:
@@ -902,6 +927,10 @@ def save_user_state(state_data):
             with open(temp_file, "w", encoding="utf-8") as f:
                 json.dump(state_data, f, ensure_ascii=False, indent=2)
             os.replace(temp_file, USER_STATE_FILE)
+            st = os.stat(USER_STATE_FILE)
+            _USER_STATE_CACHE = copy.deepcopy(state_data)
+            _USER_STATE_PATH = USER_STATE_FILE
+            _USER_STATE_MTIME = (st.st_mtime_ns, st.st_size)
         except Exception as e:
             print(f"Erro ao salvar user_state: {e}")
 
@@ -946,8 +975,109 @@ def get_local_ip():
 
 CATALOG_LOCK = threading.Lock()
 CACHED_CATALOG_DATA = None
+CACHED_CATALOG_BYTES = None
+CACHED_CATALOG_GZIP = None
+CACHED_CATALOG_ETAG = None
 _LAST_CATALOG_SCAN_TIME = 0
 _CATALOG_MTIME = 0
+
+_RUNTIME_CAP_LOCK = threading.Lock()
+_RUNTIME_CAP_CACHE = {"ts": 0.0, "data": None}
+_STATIC_ASSET_LOCK = threading.Lock()
+_STATIC_ASSET_CACHE = {}
+_COMPRESSIBLE_EXTS = {'.html', '.js', '.json', '.css', '.svg', '.srt', '.vtt'}
+_IMAGE_EXTS = {'.jpg', '.jpeg', '.png', '.webp', '.ico', '.gif'}
+
+def clear_runtime_caches():
+    """Limpa caches em memória do servidor (útil em testes ou após alterações externas)."""
+    global _USER_STATE_CACHE, _USER_STATE_PATH, _USER_STATE_MTIME
+    global CACHED_CATALOG_DATA, CACHED_CATALOG_BYTES, CACHED_CATALOG_GZIP, CACHED_CATALOG_ETAG, _CATALOG_MTIME
+    with USER_STATE_LOCK:
+        _USER_STATE_CACHE = None
+        _USER_STATE_PATH = None
+        _USER_STATE_MTIME = None
+    with CATALOG_LOCK:
+        CACHED_CATALOG_DATA = None
+        CACHED_CATALOG_BYTES = None
+        CACHED_CATALOG_GZIP = None
+        CACHED_CATALOG_ETAG = None
+        _CATALOG_MTIME = 0
+    with _RUNTIME_CAP_LOCK:
+        _RUNTIME_CAP_CACHE["ts"] = 0.0
+        _RUNTIME_CAP_CACHE["data"] = None
+    with _STATIC_ASSET_LOCK:
+        _STATIC_ASSET_CACHE.clear()
+
+def get_cached_capabilities(ttl_seconds=60):
+    """Retorna capacidades de ambiente (VLC, FFmpeg, Node, IP LAN) com cache TTL para evitar I/O repetido."""
+    now = time.time()
+    with _RUNTIME_CAP_LOCK:
+        cached = _RUNTIME_CAP_CACHE["data"]
+        if cached is not None and (now - _RUNTIME_CAP_CACHE["ts"]) < ttl_seconds:
+            return cached
+
+    vlc_bin = get_vlc_path()
+    ffmpeg_bin = get_ffmpeg_bin()
+    local_ip = get_local_ip()
+    node_available = bool(shutil.which('node'))
+    hostname = socket.gethostname().lower()
+    cap_data = {
+        "vlcAvailable": bool(vlc_bin),
+        "vlcPath": vlc_bin or "",
+        "ffmpegAvailable": bool(ffmpeg_bin),
+        "ffmpegPath": ffmpeg_bin or "",
+        "nodeAvailable": node_available,
+        "localIp": local_ip,
+        "localUrl": f"http://{local_ip}:{PORT}/",
+        "genericUrl": f"http://cinelocal.local:{PORT}/",
+        "hostname": hostname,
+        "hostnameUrl": f"http://{hostname}.local:{PORT}/"
+    }
+    with _RUNTIME_CAP_LOCK:
+        _RUNTIME_CAP_CACHE["ts"] = now
+        _RUNTIME_CAP_CACHE["data"] = cap_data
+    return cap_data
+
+def _get_cached_static_asset(file_path, precompress=True):
+    """Lê e pré-comprime assets textuais em cache indexado por (realpath, mtime_ns, size)."""
+    real_p = os.path.realpath(file_path)
+    st = os.stat(real_p)
+    stat_key = (st.st_mtime_ns, st.st_size)
+    with _STATIC_ASSET_LOCK:
+        entry = _STATIC_ASSET_CACHE.get(real_p)
+        if entry and entry["key"] == stat_key:
+            return entry["raw"], entry["gz"], entry["etag"]
+
+    with open(real_p, 'rb') as f:
+        raw_bytes = f.read()
+    etag = f'"{st.st_mtime_ns:x}-{st.st_size:x}"'
+    gz_bytes = gzip.compress(raw_bytes, compresslevel=5) if (precompress and len(raw_bytes) >= 1024) else None
+
+    with _STATIC_ASSET_LOCK:
+        if len(_STATIC_ASSET_CACHE) >= 64:
+            _STATIC_ASSET_CACHE.pop(next(iter(_STATIC_ASSET_CACHE)))
+        _STATIC_ASSET_CACHE[real_p] = {
+            "key": stat_key,
+            "raw": raw_bytes,
+            "gz": gz_bytes,
+            "etag": etag,
+        }
+    return raw_bytes, gz_bytes, etag
+
+def _update_catalog_cache_blobs(data):
+    global CACHED_CATALOG_BYTES, CACHED_CATALOG_GZIP, CACHED_CATALOG_ETAG
+    raw = json.dumps(data, ensure_ascii=False).encode('utf-8')
+    CACHED_CATALOG_BYTES = raw
+    CACHED_CATALOG_GZIP = gzip.compress(raw, compresslevel=5) if len(raw) >= 1024 else raw
+    CACHED_CATALOG_ETAG = f'"{hashlib.md5(raw).hexdigest()}"'
+
+def get_cached_catalog_payload(force_refresh=False):
+    """Retorna (catalog_dict, json_bytes, gzip_bytes, etag) com pré-serialização e cache em memória."""
+    get_cached_catalog(force_refresh=force_refresh)
+    with CATALOG_LOCK:
+        if CACHED_CATALOG_BYTES is None and CACHED_CATALOG_DATA is not None:
+            _update_catalog_cache_blobs(CACHED_CATALOG_DATA)
+        return CACHED_CATALOG_DATA, CACHED_CATALOG_BYTES, CACHED_CATALOG_GZIP, CACHED_CATALOG_ETAG
 
 def get_cached_catalog(force_refresh=False):
     """Carrega o catálogo compilado em cache na memória para resposta instantânea em < 2ms com proteção concorrente."""
@@ -980,6 +1110,7 @@ def get_cached_catalog(force_refresh=False):
                     if data and 'catalog' in data:
                         CACHED_CATALOG_DATA = data
                         _CATALOG_MTIME = os.path.getmtime(catalog_json_path)
+                        _update_catalog_cache_blobs(data)
                         return CACHED_CATALOG_DATA
             except Exception:
                 pass
@@ -991,12 +1122,15 @@ def get_cached_catalog(force_refresh=False):
             CACHED_CATALOG_DATA = data
             if os.path.exists(catalog_json_path):
                 _CATALOG_MTIME = os.path.getmtime(catalog_json_path)
+            _update_catalog_cache_blobs(data)
             return data
         except Exception as e:
             log_event("⚠️", "CATÁLOGO", f"Erro ao compilar catálogo: {e}")
             if CACHED_CATALOG_DATA is not None:
                 return CACHED_CATALOG_DATA
-            return {"catalog": [], "movies": [], "series": []}
+            fallback = {"catalog": [], "movies": [], "series": []}
+            _update_catalog_cache_blobs(fallback)
+            return fallback
 
 def extract_embedded_subtitles(video_rel):
     """Extrai legendas embutidas em formato SRT de arquivos MKV/MP4 via FFmpeg."""
@@ -1186,9 +1320,22 @@ def start_mdns_responder(ip_address, host="cinelocal"):
     t.start()
 
 class CineLocalStreamingHandler(http.server.SimpleHTTPRequestHandler):
+    protocol_version = "HTTP/1.1"
+
     def __init__(self, *args, **kwargs):
         self._range_remaining = None
         super().__init__(*args, directory=MOVIES_DIR, **kwargs)
+
+    def setup(self):
+        super().setup()
+        try:
+            self.connection.setsockopt(socket.IPPROTO_TCP, socket.TCP_NODELAY, 1)
+        except OSError:
+            pass
+        try:
+            self.connection.settimeout(15)
+        except OSError:
+            pass
 
     def log_message(self, format, *args):
         # Silencia o spam das requisições HTTP 200/206/304 rotineiras
@@ -1217,17 +1364,73 @@ class CineLocalStreamingHandler(http.server.SimpleHTTPRequestHandler):
         except (BrokenPipeError, ConnectionResetError):
             pass
 
-    def send_json(self, payload, status=200, is_head=False, extra_headers=None):
-        data = json.dumps(payload, ensure_ascii=False).encode('utf-8')
+    def accepts_gzip(self):
+        return 'gzip' in (self.headers.get('Accept-Encoding') or '').lower()
+
+    def _etag_matches(self, etag):
+        if not etag:
+            return False
+        inm = self.headers.get('If-None-Match')
+        if not inm:
+            return False
+        target = etag.strip()
+        for raw_tag in inm.split(','):
+            tag = raw_tag.strip()
+            if tag == '*':
+                return True
+            if tag.startswith('W/'):
+                tag = tag[2:].strip()
+            if tag == target:
+                return True
+        return False
+
+    def send_304(self, etag, cache_control='no-cache, must-revalidate'):
+        self.send_response(304)
+        self.send_header('ETag', etag)
+        self.send_header('Cache-Control', cache_control)
+        self.send_header('Vary', 'Accept-Encoding')
+        self.end_headers()
+
+    def send_optimized_bytes(self, raw_bytes, content_type, status=200, is_head=False, etag=None, gzip_bytes=None, cache_control=None, compress=True, extra_headers=None):
+        if status == 200 and etag and self._etag_matches(etag):
+            self.send_304(etag, cache_control or 'no-cache, must-revalidate')
+            return
+
+        payload = raw_bytes
+        use_gzip = False
+        if compress and len(raw_bytes) >= 1024 and self.accepts_gzip():
+            payload = gzip_bytes if gzip_bytes is not None else gzip.compress(raw_bytes, compresslevel=5)
+            use_gzip = True
+
         self.send_response(status)
-        self.send_header('Content-Type', 'application/json; charset=utf-8')
-        self.send_header('Content-Length', str(len(data)))
+        self.send_header('Content-Type', content_type)
+        self.send_header('Content-Length', str(len(payload)))
+        if use_gzip:
+            self.send_header('Content-Encoding', 'gzip')
+            self.send_header('Vary', 'Accept-Encoding')
+        if etag:
+            self.send_header('ETag', etag)
+        if cache_control:
+            self.send_header('Cache-Control', cache_control)
         if extra_headers:
             for k, v in extra_headers.items():
                 self.send_header(k, v)
         self.end_headers()
         if not is_head:
-            self.wfile.write(data)
+            self.wfile.write(payload)
+
+    def send_json(self, payload, status=200, is_head=False, extra_headers=None, compress=True, etag=None, cache_control=None):
+        data = json.dumps(payload, ensure_ascii=False).encode('utf-8')
+        self.send_optimized_bytes(
+            data,
+            'application/json; charset=utf-8',
+            status=status,
+            is_head=is_head,
+            etag=etag,
+            cache_control=cache_control,
+            compress=compress,
+            extra_headers=extra_headers,
+        )
 
     def _handle_online_torrents_search(self, parsed, payload=None, is_head=False):
         query_params = urllib.parse.parse_qs(parsed.query)
@@ -1259,10 +1462,12 @@ class CineLocalStreamingHandler(http.server.SimpleHTTPRequestHandler):
 
     def end_headers(self):
         clean_path = self.path.split('?')[0].lower()
-        if clean_path.endswith(('.html', '.js', '.json', '.css', '.m3u8')) or clean_path in ('/', '/app', '/app/', '/index.html', '/app/index.html'):
-            self.send_header('Cache-Control', 'no-cache, no-store, must-revalidate, max-age=0')
-            self.send_header('Pragma', 'no-cache')
-            self.send_header('Expires', '0')
+        has_cc = any(b'cache-control:' in h.lower() for h in getattr(self, '_headers_buffer', []))
+        if not has_cc:
+            if clean_path.endswith('.m3u8'):
+                self.send_header('Cache-Control', 'no-cache, no-store, must-revalidate')
+            elif clean_path.endswith(('.html', '.js', '.json', '.css')) or clean_path in ('/', '/app', '/app/', '/index.html', '/app/index.html'):
+                self.send_header('Cache-Control', 'no-cache, must-revalidate')
         has_cors = any(b'access-control-allow-origin' in h.lower() for h in getattr(self, '_headers_buffer', []))
         if not has_cors:
             self.send_header('Access-Control-Allow-Origin', '*')
@@ -1285,8 +1490,9 @@ class CineLocalStreamingHandler(http.server.SimpleHTTPRequestHandler):
                 res_body = res.read()
                 self.send_response(res.status)
                 for k, v in res.getheaders():
-                    if k.lower() in ('content-type', 'content-length'):
+                    if k.lower() == 'content-type':
                         self.send_header(k, v)
+                self.send_header('Content-Length', str(len(res_body)))
                 self.send_header('Access-Control-Allow-Origin', '*')
                 self.end_headers()
                 if not is_head:
@@ -1318,18 +1524,38 @@ class CineLocalStreamingHandler(http.server.SimpleHTTPRequestHandler):
         try:
             with urllib.request.urlopen(req, timeout=30) as res:
                 self.send_response(res.status)
+                has_len = False
                 for k, v in res.getheaders():
-                    if k.lower() in ('content-type', 'content-length', 'content-range', 'accept-ranges', 'content-disposition'):
+                    kl = k.lower()
+                    if kl in ('content-type', 'content-length', 'content-range', 'accept-ranges', 'content-disposition'):
+                        if kl == 'content-length':
+                            has_len = True
                         self.send_header(k, v)
+                if not has_len:
+                    if is_head:
+                        self.send_header('Content-Length', '0')
+                    else:
+                        self.send_header('Connection', 'close')
+                        self.close_connection = True
                 self.send_header('Access-Control-Allow-Origin', '*')
                 self.end_headers()
                 if not is_head:
                     shutil.copyfileobj(res, self.wfile, length=64*1024)
         except urllib.error.HTTPError as e:
             self.send_response(e.code)
+            has_len = False
             for k, v in e.headers.items():
-                if k.lower() in ('content-type', 'content-length', 'content-range', 'accept-ranges'):
+                kl = k.lower()
+                if kl in ('content-type', 'content-length', 'content-range', 'accept-ranges'):
+                    if kl == 'content-length':
+                        has_len = True
                     self.send_header(k, v)
+            if not has_len:
+                if is_head:
+                    self.send_header('Content-Length', '0')
+                else:
+                    self.send_header('Connection', 'close')
+                    self.close_connection = True
             self.send_header('Access-Control-Allow-Origin', '*')
             self.end_headers()
             if not is_head:
@@ -1344,6 +1570,7 @@ class CineLocalStreamingHandler(http.server.SimpleHTTPRequestHandler):
 
     def do_OPTIONS(self):
         self.send_response(200)
+        self.send_header('Content-Length', '0')
         self.send_header('Access-Control-Allow-Origin', '*')
         self.send_header('Access-Control-Allow-Methods', 'GET, POST, OPTIONS, HEAD')
         self.send_header('Access-Control-Allow-Headers', '*')
@@ -1437,12 +1664,7 @@ class CineLocalStreamingHandler(http.server.SimpleHTTPRequestHandler):
                 if should_log_activity(('remote', client_ip, action, target), 2):
                     dest_info = f" -> tela [{target}]" if target else " -> todas as telas"
                     log_event("📱", "REMOTE ACTION", f"Comando '{action}'{dest_info} recebido de {client_ip}")
-                res = json.dumps({"status": "ok", "action": action, "target": ev.get("target", ""), "id": ev["id"]}).encode('utf-8')
-                self.send_response(200)
-                self.send_header('Content-Type', 'application/json; charset=utf-8')
-                self.send_header('Access-Control-Allow-Origin', '*')
-                self.end_headers()
-                self.wfile.write(res)
+                self.send_json({"status": "ok", "action": action, "target": ev.get("target", ""), "id": ev["id"]}, compress=False)
                 return
             self.send_error(400, 'Ação não informada')
             return
@@ -1606,17 +1828,12 @@ class CineLocalStreamingHandler(http.server.SimpleHTTPRequestHandler):
                 save_user_state(current_state)
             
             log_event("💾", "BACKUP IMPORT", f"Backup restaurado com sucesso por {client_ip}")
-            res = json.dumps({
+            self.send_json({
                 "status": "ok",
                 "message": "Backup restaurado com sucesso!",
                 "favoritesCount": len(current_state.get('favorites', [])),
                 "progressCount": len(current_state.get('watchProgress', {}))
-            }, ensure_ascii=False).encode('utf-8')
-            self.send_response(200)
-            self.send_header('Content-Type', 'application/json; charset=utf-8')
-            self.send_header('Access-Control-Allow-Origin', '*')
-            self.end_headers()
-            self.wfile.write(res)
+            })
             return
 
         self.send_error(404, 'Rota POST não encontrada')
@@ -1695,6 +1912,7 @@ class CineLocalStreamingHandler(http.server.SimpleHTTPRequestHandler):
                     if is_head:
                         self.send_response(200)
                         self.send_header('Content-Type', 'application/vnd.apple.mpegurl; charset=utf-8')
+                        self.send_header('Content-Length', '0')
                         self.send_header('Access-Control-Allow-Origin', '*')
                         self.send_header('Access-Control-Allow-Methods', 'GET, OPTIONS, HEAD')
                         self.send_header('Access-Control-Allow-Headers', '*')
@@ -1724,15 +1942,17 @@ class CineLocalStreamingHandler(http.server.SimpleHTTPRequestHandler):
                                 rewritten.append(f'/api/live_proxy?url={urllib.parse.quote(abs_u, safe="")}{extra_qs}')
 
                         out_bytes = '\n'.join(rewritten).encode('utf-8')
-                        self.send_response(200)
-                        self.send_header('Content-Type', 'application/vnd.apple.mpegurl; charset=utf-8')
-                        self.send_header('Access-Control-Allow-Origin', '*')
-                        self.send_header('Access-Control-Allow-Methods', 'GET, OPTIONS, HEAD')
-                        self.send_header('Access-Control-Allow-Headers', '*')
-                        self.send_header('Cache-Control', 'no-cache, no-store, must-revalidate')
-                        self.send_header('Content-Length', str(len(out_bytes)))
-                        self.end_headers()
-                        self.wfile.write(out_bytes)
+                        self.send_optimized_bytes(
+                            out_bytes,
+                            'application/vnd.apple.mpegurl; charset=utf-8',
+                            status=200,
+                            is_head=is_head,
+                            cache_control='no-cache, no-store, must-revalidate',
+                            extra_headers={
+                                'Access-Control-Allow-Methods': 'GET, OPTIONS, HEAD',
+                                'Access-Control-Allow-Headers': '*',
+                            },
+                        )
                         return
 
                 # Segmento binário (.ts, .aac, .mp4, etc.)
@@ -1744,8 +1964,17 @@ class CineLocalStreamingHandler(http.server.SimpleHTTPRequestHandler):
                 self.send_header('Cache-Control', 'public, max-age=3600')
                 if 'Content-Length' in resp.headers:
                     self.send_header('Content-Length', resp.headers['Content-Length'])
+                elif is_head:
+                    self.send_header('Content-Length', '0')
+                else:
+                    self.send_header('Connection', 'close')
+                    self.close_connection = True
                 self.end_headers()
                 if not is_head:
+                    try:
+                        self.connection.settimeout(30)
+                    except OSError:
+                        pass
                     shutil.copyfileobj(resp, self.wfile, length=128 * 1024)
 
         except urllib.error.URLError as e:
@@ -1781,30 +2010,30 @@ class CineLocalStreamingHandler(http.server.SimpleHTTPRequestHandler):
         if parsed.path in ('/catalogo.js', '/catalogo.js/'):
             cat_file = os.path.join(APP_DIR, 'catalogo.js')
             if os.path.exists(cat_file):
-                with open(cat_file, 'rb') as f:
-                    data = f.read()
-                self.send_response(200)
-                self.send_header('Content-Type', 'application/javascript; charset=utf-8')
-                self.send_header('Content-Length', str(len(data)))
-                self.send_header('Access-Control-Allow-Origin', '*')
-                self.end_headers()
-                if not is_head:
-                    self.wfile.write(data)
+                raw_data, gz_data, etag = _get_cached_static_asset(cat_file)
+                self.send_optimized_bytes(
+                    raw_data,
+                    'application/javascript; charset=utf-8',
+                    is_head=is_head,
+                    etag=etag,
+                    gzip_bytes=gz_data,
+                    cache_control='no-cache, must-revalidate',
+                )
                 return
 
         # Alias para iptv_verified.json na raiz
         if parsed.path in ('/iptv_verified.json', '/app/iptv_verified.json'):
             iptv_file = os.path.join(APP_DIR, 'iptv_verified.json')
             if os.path.exists(iptv_file):
-                with open(iptv_file, 'rb') as f:
-                    data = f.read()
-                self.send_response(200)
-                self.send_header('Content-Type', 'application/json; charset=utf-8')
-                self.send_header('Content-Length', str(len(data)))
-                self.send_header('Access-Control-Allow-Origin', '*')
-                self.end_headers()
-                if not is_head:
-                    self.wfile.write(data)
+                raw_data, gz_data, etag = _get_cached_static_asset(iptv_file)
+                self.send_optimized_bytes(
+                    raw_data,
+                    'application/json; charset=utf-8',
+                    is_head=is_head,
+                    etag=etag,
+                    gzip_bytes=gz_data,
+                    cache_control='no-cache, must-revalidate',
+                )
                 return
 
         # Proxy HLS de TV ao Vivo (Elimina bloqueios de CORS e travamentos de buffer)
@@ -1831,14 +2060,15 @@ class CineLocalStreamingHandler(http.server.SimpleHTTPRequestHandler):
 
         # Rota de Status da Central de Ferramentas (Issue #17)
         if parsed.path == '/api/tools/status':
+            caps = get_cached_capabilities()
             status_payload = {
                 "success": True,
                 "tools": TOOLS_STATE,
                 "system": {
-                    "vlcAvailable": bool(get_vlc_path()),
-                    "ffmpegAvailable": bool(get_ffmpeg_bin()),
-                    "nodeAvailable": bool(shutil.which('node')),
-                    "localIp": get_local_ip(),
+                    "vlcAvailable": caps["vlcAvailable"],
+                    "ffmpegAvailable": caps["ffmpegAvailable"],
+                    "nodeAvailable": caps["nodeAvailable"],
+                    "localIp": caps["localIp"],
                     "port": PORT
                 },
                 "disks": get_disk_space_info()
@@ -1859,63 +2089,72 @@ class CineLocalStreamingHandler(http.server.SimpleHTTPRequestHandler):
         if parsed.path == '/manifest.json':
             manifest_file = os.path.join(APP_DIR, 'manifest.json')
             if os.path.exists(manifest_file):
-                with open(manifest_file, 'rb') as f:
-                    data = f.read()
-                self.send_response(200)
-                self.send_header('Content-Type', 'application/manifest+json; charset=utf-8')
-                self.send_header('Content-Length', str(len(data)))
-                self.send_header('Access-Control-Allow-Origin', '*')
-                self.end_headers()
-                if not is_head:
-                    self.wfile.write(data)
+                raw_data, gz_data, etag = _get_cached_static_asset(manifest_file)
+                self.send_optimized_bytes(
+                    raw_data,
+                    'application/manifest+json; charset=utf-8',
+                    is_head=is_head,
+                    etag=etag,
+                    gzip_bytes=gz_data,
+                    cache_control='no-cache, must-revalidate',
+                )
                 return
 
         if parsed.path == '/sw.js':
             sw_file = os.path.join(APP_DIR, 'sw.js')
             if os.path.exists(sw_file):
-                with open(sw_file, 'rb') as f:
-                    data = f.read()
-                self.send_response(200)
-                self.send_header('Content-Type', 'application/javascript; charset=utf-8')
-                self.send_header('Content-Length', str(len(data)))
-                self.send_header('Service-Worker-Allowed', '/')
-                self.send_header('Access-Control-Allow-Origin', '*')
-                self.end_headers()
-                if not is_head:
-                    self.wfile.write(data)
+                raw_data, gz_data, etag = _get_cached_static_asset(sw_file)
+                self.send_optimized_bytes(
+                    raw_data,
+                    'application/javascript; charset=utf-8',
+                    is_head=is_head,
+                    etag=etag,
+                    gzip_bytes=gz_data,
+                    cache_control='no-cache, must-revalidate',
+                    extra_headers={'Service-Worker-Allowed': '/'},
+                )
                 return
 
         if parsed.path in ('/icon-192.png', '/icon-512.png'):
             icon_file = os.path.join(APP_DIR, os.path.basename(parsed.path))
             if os.path.exists(icon_file):
-                with open(icon_file, 'rb') as f:
-                    data = f.read()
-                self.send_response(200)
-                self.send_header('Content-Type', 'image/png')
-                self.send_header('Content-Length', str(len(data)))
-                self.send_header('Access-Control-Allow-Origin', '*')
-                self.end_headers()
-                if not is_head:
-                    self.wfile.write(data)
+                raw_data, _, etag = _get_cached_static_asset(icon_file, precompress=False)
+                self.send_optimized_bytes(
+                    raw_data,
+                    'image/png',
+                    is_head=is_head,
+                    etag=etag,
+                    cache_control='public, max-age=86400',
+                    compress=False,
+                )
                 return
 
         # Atalho para o Controle Remoto Virtual
         if parsed.path in ('/remote', '/remote/', '/controle', '/controle/'):
             self.send_response(302)
             self.send_header('Location', '/app/remote.html')
+            self.send_header('Content-Length', '0')
             self.end_headers()
             return
 
         # API SSE para o Controle Remoto na TV/PC
         if parsed.path == '/api/remote/events':
+            try:
+                self.connection.settimeout(None)
+                self.connection.setsockopt(socket.IPPROTO_TCP, socket.TCP_NODELAY, 1)
+            except OSError:
+                pass
             self.send_response(200)
             self.send_header('Content-Type', 'text/event-stream; charset=utf-8')
             self.send_header('Cache-Control', 'no-cache')
             self.send_header('Connection', 'keep-alive')
             self.send_header('Access-Control-Allow-Origin', '*')
-            self.end_headers()
             if is_head:
+                self.send_header('Content-Length', '0')
+                self.end_headers()
                 return
+            self.close_connection = True
+            self.end_headers()
             
             q = REMOTE_HUB.subscribe()
             try:
@@ -1930,7 +2169,7 @@ class CineLocalStreamingHandler(http.server.SimpleHTTPRequestHandler):
                     except queue.Empty:
                         self.wfile.write(b": ping\n\n")
                         self.wfile.flush()
-            except (BrokenPipeError, ConnectionResetError):
+            except (BrokenPipeError, ConnectionResetError, OSError):
                 pass
             finally:
                 REMOTE_HUB.unsubscribe(q)
@@ -2019,6 +2258,7 @@ class CineLocalStreamingHandler(http.server.SimpleHTTPRequestHandler):
                 log_event("🌐", "INTERFACE", f"Cliente conectado ({client_ip})")
             self.send_response(302)
             self.send_header('Location', '/app/index.html')
+            self.send_header('Content-Length', '0')
             self.end_headers()
             return
             
@@ -2029,25 +2269,23 @@ class CineLocalStreamingHandler(http.server.SimpleHTTPRequestHandler):
         if parsed.path.startswith('/CineLocal/'):
             self.send_response(301)
             self.send_header('Location', parsed.path.replace('/CineLocal/', '/app/'))
+            self.send_header('Content-Length', '0')
             self.end_headers()
             return
             
-        # API de recursos do ambiente (VLC e FFmpeg disponíveis)
+        # API de recursos do ambiente (VLC e FFmpeg disponíveis com cache TTL)
         if parsed.path in ('/api/capabilities', '/api/status'):
-            vlc_bin = get_vlc_path()
-            ffmpeg_bin = get_ffmpeg_bin()
-            local_ip = get_local_ip()
-            hostname = socket.gethostname().lower()
+            caps = get_cached_capabilities()
             self.send_json({
-                "vlcAvailable": bool(vlc_bin),
-                "vlcPath": vlc_bin or "",
-                "ffmpegAvailable": bool(ffmpeg_bin),
-                "ffmpegPath": ffmpeg_bin or "",
-                "localIp": local_ip,
-                "localUrl": f"http://{local_ip}:{PORT}/",
-                "genericUrl": f"http://cinelocal.local:{PORT}/",
-                "hostname": hostname,
-                "hostnameUrl": f"http://{hostname}.local:{PORT}/"
+                "vlcAvailable": caps["vlcAvailable"],
+                "vlcPath": caps["vlcPath"],
+                "ffmpegAvailable": caps["ffmpegAvailable"],
+                "ffmpegPath": caps["ffmpegPath"],
+                "localIp": caps["localIp"],
+                "localUrl": caps["localUrl"],
+                "genericUrl": caps["genericUrl"],
+                "hostname": caps["hostname"],
+                "hostnameUrl": caps["hostnameUrl"]
             }, is_head=is_head)
             return
 
@@ -2066,15 +2304,22 @@ class CineLocalStreamingHandler(http.server.SimpleHTTPRequestHandler):
                 self.send_error(500, f'Erro na extração de legendas: {e}')
                 return
 
-        # API para sincronizar catálogo dinamicamente (Cache em memória instantâneo)
+        # API para sincronizar catálogo dinamicamente (Cache pré-serializado + Gzip + ETag)
         if parsed.path == '/api/filmes':
             try:
                 query_params = urllib.parse.parse_qs(parsed.query)
                 force_refresh = query_params.get('refresh', ['0'])[0] in ('1', 'true', 'True')
                 if force_refresh and should_log_activity(('catalog_refresh', client_ip), 5):
                     log_event("⚡", "CATÁLOGO", f"Recompilação de catálogo solicitada por {client_ip}")
-                catalog = get_cached_catalog(force_refresh=force_refresh)
-                self.send_json(catalog, is_head=is_head)
+                _, raw_bytes, gz_bytes, etag = get_cached_catalog_payload(force_refresh=force_refresh)
+                self.send_optimized_bytes(
+                    raw_bytes,
+                    'application/json; charset=utf-8',
+                    is_head=is_head,
+                    etag=etag,
+                    gzip_bytes=gz_bytes,
+                    cache_control='no-cache, must-revalidate',
+                )
                 return
             except Exception as e:
                 log_event("❌", "ERRO", f"Falha ao carregar catálogo: {e}")
@@ -2191,6 +2436,7 @@ class CineLocalStreamingHandler(http.server.SimpleHTTPRequestHandler):
                 if is_head:
                     self.send_response(200)
                     self.send_header('Content-Type', 'video/mp4')
+                    self.send_header('Content-Length', '0')
                     self.send_header('Access-Control-Allow-Origin', '*')
                     self.send_header('Cache-Control', 'no-cache')
                     self.end_headers()
@@ -2223,8 +2469,14 @@ class CineLocalStreamingHandler(http.server.SimpleHTTPRequestHandler):
                 
                 proc = subprocess.Popen(cmd, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, stdin=subprocess.DEVNULL)
                 
+                try:
+                    self.connection.settimeout(None)
+                except OSError:
+                    pass
+                self.close_connection = True
                 self.send_response(200)
                 self.send_header('Content-Type', 'video/mp4')
+                self.send_header('Connection', 'close')
                 self.send_header('Access-Control-Allow-Origin', '*')
                 self.send_header('Cache-Control', 'no-cache')
                 self.end_headers()
@@ -2300,6 +2552,11 @@ class CineLocalStreamingHandler(http.server.SimpleHTTPRequestHandler):
 
         fs = os.fstat(f.fileno())
         size = fs[6]
+        ext = os.path.splitext(lower_path)[1]
+        etag = f'"{fs.st_mtime_ns:x}-{size:x}"'
+        is_image = ext in _IMAGE_EXTS
+        is_compressible = ext in _COMPRESSIBLE_EXTS
+        cache_control = 'public, max-age=86400' if is_image else ('no-cache, must-revalidate' if is_compressible else None)
         
         range_header = self.headers.get('Range')
         if range_header and range_header.lower().startswith('bytes='):
@@ -2349,10 +2606,37 @@ class CineLocalStreamingHandler(http.server.SimpleHTTPRequestHandler):
                         self.end_headers()
                         f.seek(start)
                         return f
+
+        if self._etag_matches(etag):
+            self.send_304(etag, cache_control or 'no-cache, must-revalidate')
+            f.close()
+            return None
+
+        if is_compressible and 1024 <= size <= 4 * 1024 * 1024 and self.accepts_gzip():
+            try:
+                _, gz_bytes, cached_etag = _get_cached_static_asset(path)
+                if gz_bytes is not None:
+                    f.close()
+                    self.send_response(200)
+                    self.send_header('Content-Type', ctype)
+                    self.send_header('Content-Encoding', 'gzip')
+                    self.send_header('Vary', 'Accept-Encoding')
+                    self.send_header('ETag', cached_etag)
+                    self.send_header('Cache-Control', cache_control or 'no-cache, must-revalidate')
+                    self.send_header('Content-Length', str(len(gz_bytes)))
+                    self.send_header('Accept-Ranges', 'bytes')
+                    self.send_header('Access-Control-Allow-Origin', '*')
+                    self.end_headers()
+                    return io.BytesIO(gz_bytes)
+            except Exception:
+                pass
         
         self.send_response(200)
         self.send_header('Content-Type', ctype)
         self.send_header('Content-Length', str(size))
+        self.send_header('ETag', etag)
+        if cache_control:
+            self.send_header('Cache-Control', cache_control)
         self.send_header('Accept-Ranges', 'bytes')
         self.send_header('Access-Control-Allow-Origin', '*')
         self.end_headers()
