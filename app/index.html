@@ -3001,6 +3001,139 @@
       border-radius: var(--radius-md);
     }
 
+    /* ========================================================================= */
+    /* 📺 SIMPLIFICAÇÃO SMART TV (OCULTA CONTROLES DE PC & HUD MINIMALISTA)       */
+    /* ========================================================================= */
+    .tv-ctrl-label {
+      display: none;
+    }
+
+    .tv-player-hint {
+      display: none;
+    }
+
+    body.is-tv .tv-hide-pc-only,
+    body.is-tv .player-ambient-canvas,
+    body.is-tv .player-top-bar .player-back-btn,
+    body.is-tv .player-top-bar .player-top-actions,
+    body.is-tv .volume-container,
+    body.is-tv .player-live-right,
+    body.is-tv .livetv-rail-footer,
+    body.is-tv .card-btn-vlc,
+    body.is-tv #detailBtnVlc,
+    body.is-tv #movieModalBtnVlc,
+    body.is-tv #movieModalBtnDownloadSub,
+    body.is-tv #btnPiP,
+    body.is-tv #btnFullscreen,
+    body.is-tv #btnSpeed,
+    body.is-tv #playerBtnVlc {
+      display: none !important;
+    }
+
+    body.is-tv .player-top-bar {
+      justify-content: flex-start;
+      padding: 28px 48px 40px;
+    }
+
+    body.is-tv .player-movie-heading {
+      text-align: left;
+    }
+
+    body.is-tv .player-movie-title {
+      font-size: 28px;
+      letter-spacing: -0.02em;
+    }
+
+    body.is-tv .player-movie-sub {
+      font-size: 15px;
+      margin-top: 4px;
+    }
+
+    body.is-tv .player-bottom-controls {
+      padding: 24px 48px 30px;
+      gap: 14px;
+    }
+
+    body.is-tv .seek-bar-container {
+      height: 10px;
+      border-radius: 6px;
+    }
+
+    body.is-tv .player-bottom-controls .btn-ctrl {
+      min-width: 52px;
+      height: 50px;
+      padding: 10px 18px;
+      border-radius: 12px;
+      gap: 8px;
+      background: rgba(255, 255, 255, 0.08);
+      border: 1px solid rgba(255, 255, 255, 0.14);
+    }
+
+    body.is-tv .player-bottom-controls .btn-ctrl.tv-focused {
+      background: rgba(255, 255, 255, 0.22);
+      border-color: #ffffff;
+      outline: 3px solid #ffffff !important;
+      outline-offset: 2px;
+      box-shadow: 0 0 0 6px rgba(229, 9, 20, 0.5);
+    }
+
+    body.is-tv .tv-ctrl-label {
+      display: inline;
+      font-size: 15px;
+      font-weight: 700;
+      white-space: nowrap;
+    }
+
+    body.is-tv .time-display {
+      font-size: 18px;
+      font-weight: 700;
+      letter-spacing: 0.02em;
+    }
+
+    body.is-tv #subtitlesMenu,
+    body.is-tv #audioMenu {
+      min-width: 280px;
+      padding: 10px;
+      background: rgba(14, 17, 24, 0.96);
+      border: 1px solid rgba(255, 255, 255, 0.18);
+    }
+
+    body.is-tv #subtitlesMenu .dropdown-item,
+    body.is-tv #audioMenu .dropdown-item {
+      font-size: 15px;
+      padding: 11px 14px;
+      border-radius: 8px;
+    }
+
+    body.is-tv #subtitlesMenu .dropdown-item.tv-focused,
+    body.is-tv #audioMenu .dropdown-item.tv-focused,
+    body.is-tv #subtitlesMenu .season-tab.tv-focused {
+      outline: 3px solid #ffffff !important;
+      background: rgba(229, 9, 20, 0.35);
+      color: #ffffff;
+    }
+
+    body.is-tv .tv-player-hint {
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      flex-wrap: wrap;
+      gap: 20px;
+      font-size: 13px;
+      color: rgba(255, 255, 255, 0.68);
+      padding-top: 4px;
+    }
+
+    body.is-tv .tv-player-hint kbd {
+      background: rgba(255, 255, 255, 0.14);
+      border: 1px solid rgba(255, 255, 255, 0.22);
+      border-radius: 5px;
+      padding: 2px 7px;
+      color: #fff;
+      font-weight: 700;
+      margin-right: 4px;
+    }
+
     .carousel-header {
       display: flex;
       align-items: baseline;
@@ -8905,8 +9038,8 @@
         </nav>
 
         <!-- RODAPÉ DO SUBMENU -->
-        <div class="livetv-rail-footer">
-          <button class="livetv-rail-config-btn dpad-focusable" onclick="openIptvModal()">
+        <div class="livetv-rail-footer tv-hide-pc-only">
+          <button class="livetv-rail-config-btn dpad-focusable tv-hide-pc-only" onclick="openIptvModal()">
             <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
               <circle cx="12" cy="12" r="3"></circle>
               <path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 0 1 0 2.83 2 2 0 0 1-2.83 0l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-2 2 2 2 0 0 1-2-2v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 0 1-2.83 0 2 2 0 0 1 0-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1-2-2 2 2 0 0 1 2-2h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 0 1 0-2.83 2 2 0 0 1 2.83 0l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 2-2 2 2 0 0 1 2 2v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 0 1 2.83 0 2 2 0 0 1 0 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 2 2 2 2 0 0 1-2 2h-.09a1.65 1.65 0 0 0-1.51 1z"></path>
@@ -9013,7 +9146,7 @@
         <button class="chip" data-filter="1080p" onclick="setMovieFilter('1080p')">1080p</button>
         <button class="chip" data-filter="m3u" onclick="setMovieFilter('m3u')">Lista M3U</button>
         <button class="chip" data-filter="local" onclick="setMovieFilter('local')">Locais</button>
-        <button class="chip dpad-focusable" onclick="openM3uVodModal()" style="background: rgba(16,185,129,0.16); border-color: rgba(16,185,129,0.45); color: #6ee7b7;">📥 Importar M3U8</button>
+        <button class="chip dpad-focusable tv-hide-pc-only" onclick="openM3uVodModal()" style="background: rgba(16,185,129,0.16); border-color: rgba(16,185,129,0.45); color: #6ee7b7;">📥 Importar M3U8</button>
         <select id="genreSelectFilter" onchange="setMovieGenreFilter(this.value)" class="filter-select" title="Filtrar por Gênero">
           <option value="">Gênero: Todos</option>
         </select>
@@ -9132,13 +9265,13 @@
             <span class="settings-field-value">HTTP 206 Ativo</span>
           </div>
         </div>
-        <button class="settings-btn-primary dpad-focusable" onclick="openQrConnectModal('tv')">
+        <button class="settings-btn-primary dpad-focusable tv-hide-pc-only" onclick="openQrConnectModal('tv')">
           <span>Abrir QR Code do Controle Virtual</span>
         </button>
       </div>
 
       <!-- Painel 2: Pastas & Catálogo -->
-      <div class="settings-panel">
+      <div class="settings-panel tv-hide-pc-only">
         <div>
           <div class="settings-panel-title">
             <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round"><path d="M22 19a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h5l2 3h9a2 2 0 0 1 2 2z"/></svg>
@@ -9197,7 +9330,7 @@
             </div>
           </div>
         </div>
-        <button class="settings-btn-primary dpad-focusable" onclick="openToolsModal()">
+        <button class="settings-btn-primary dpad-focusable tv-hide-pc-only" onclick="openToolsModal()">
           <span>Diagnóstico de Áudio e Codecs</span>
         </button>
       </div>
@@ -9223,7 +9356,7 @@
           <button class="settings-btn-primary dpad-focusable" onclick="openProfileSwitchModal()" style="flex: 1;">
             <span>Trocar Perfil</span>
           </button>
-          <button class="settings-btn-primary dpad-focusable" onclick="openManageProfilesModal()" style="flex: 1;">
+          <button class="settings-btn-primary dpad-focusable tv-hide-pc-only" onclick="openManageProfilesModal()" style="flex: 1;">
             <span>Editar Foto</span>
           </button>
         </div>
@@ -9256,7 +9389,7 @@
       </div>
 
       <!-- Painel 5: Torrents & P2P -->
-      <div class="settings-panel">
+      <div class="settings-panel tv-hide-pc-only">
         <div>
           <div class="settings-panel-title">
             <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round"><polygon points="13 2 3 14 12 14 11 22 21 10 12 10 13 2"/></svg>
@@ -9278,7 +9411,7 @@
       </div>
 
       <!-- Painel 6: Estatísticas & Biblioteca -->
-      <div class="settings-panel">
+      <div class="settings-panel tv-hide-pc-only">
         <div>
           <div class="settings-panel-title">
             <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round"><line x1="18" y1="20" x2="18" y2="10"/><line x1="12" y1="20" x2="12" y2="4"/><line x1="6" y1="20" x2="6" y2="14"/></svg>
@@ -9300,7 +9433,7 @@
       </div>
 
       <!-- Painel 7: Backup & Restauração -->
-      <div class="settings-panel">
+      <div class="settings-panel tv-hide-pc-only">
         <div>
           <div class="settings-panel-title">
             <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round"><path d="M19 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11l5 5v11a2 2 0 0 1-2 2z"/><polyline points="17 21 17 13 7 13 7 21"/><polyline points="7 3 7 8 15 8"/></svg>
@@ -9318,7 +9451,7 @@
       </div>
 
       <!-- Painel 8: Rastreador MCU (Marvel) -->
-      <div class="settings-panel">
+      <div class="settings-panel tv-hide-pc-only">
         <div>
           <div class="settings-panel-title">
             <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round"><circle cx="12" cy="12" r="10"/><polygon points="10 8 16 12 10 16 10 8"/></svg>
@@ -9336,7 +9469,7 @@
       </div>
 
       <!-- Painel 9: Listas M3U8 VOD (Filmes e Séries) -->
-      <div class="settings-panel">
+      <div class="settings-panel tv-hide-pc-only">
         <div>
           <div class="settings-panel-title">
             <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/><line x1="16" y1="13" x2="8" y2="13"/><line x1="16" y1="17" x2="8" y2="17"/></svg>
@@ -9673,7 +9806,7 @@
             </span>
             <span class="tv-quick-label" id="tvQuickAudioLabel">Áudio</span>
           </button>
-          <button class="tv-quick-btn dpad-focusable" id="tvQuickBtnSpeed" onclick="cyclePlaybackSpeed(); updateTvQuickRailLabels();" tabindex="0">
+          <button class="tv-quick-btn dpad-focusable tv-hide-pc-only" id="tvQuickBtnSpeed" onclick="cyclePlaybackSpeed(); updateTvQuickRailLabels();" tabindex="0">
             <span class="tv-quick-icon" style="display: inline-flex; align-items: center;">
               <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.85" stroke-linecap="round"><circle cx="12" cy="12" r="10"/><polyline points="12 6 12 12 16 14"/></svg>
             </span>
@@ -9797,23 +9930,23 @@
               </svg>
             </button>
 
-            <button class="btn-ctrl" onclick="skipTime(-60)" title="Voltar 1 Minuto (Shift+← / PageDown)" style="font-size: 11px; font-weight: 800; padding: 2px 7px; color: var(--text-muted);">
+            <button class="btn-ctrl tv-hide-pc-only" onclick="skipTime(-60)" title="Voltar 1 Minuto (Shift+← / PageDown)" style="font-size: 11px; font-weight: 800; padding: 2px 7px; color: var(--text-muted);">
               -1m
             </button>
 
-            <button class="btn-ctrl dpad-focusable" onclick="skipTime(-10)" title="Voltar 10s (← / J)" tabindex="0">
+            <button class="btn-ctrl dpad-focusable tv-hide-pc-only" onclick="skipTime(-10)" title="Voltar 10s (← / J)" tabindex="0">
               <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
                 <path d="M1 4v6h6M3.51 15a9 9 0 1 0 2.13-9.36L1 10"/>
               </svg>
             </button>
 
-            <button class="btn-ctrl dpad-focusable" onclick="skipTime(10)" title="Avançar 10s (→ / L)" tabindex="0">
+            <button class="btn-ctrl dpad-focusable tv-hide-pc-only" onclick="skipTime(10)" title="Avançar 10s (→ / L)" tabindex="0">
               <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
                 <path d="M23 4v6h-6M20.49 15a9 9 0 1 1-2.12-9.36L23 10"/>
               </svg>
             </button>
 
-            <button class="btn-ctrl" onclick="skipTime(60)" title="Avançar 1 Minuto (Shift+→ / PageUp)" style="font-size: 11px; font-weight: 800; padding: 2px 7px; color: var(--text-muted);">
+            <button class="btn-ctrl tv-hide-pc-only" onclick="skipTime(60)" title="Avançar 1 Minuto (Shift+→ / PageUp)" style="font-size: 11px; font-weight: 800; padding: 2px 7px; color: var(--text-muted);">
               +1m
             </button>
 
@@ -9822,6 +9955,7 @@
                 <polygon points="5 4 15 12 5 20 5 4"></polygon>
                 <line x1="19" y1="5" x2="19" y2="19" stroke="currentColor" stroke-width="2.5"></line>
               </svg>
+              <span class="tv-ctrl-label">Próximo</span>
             </button>
 
             <!-- CONTROLE DE VOLUME & SUPER BOOSTER -->
@@ -9852,19 +9986,19 @@
 
           <div class="controls-right">
             <!-- VLC -->
-            <button class="btn-ctrl dpad-focusable" onclick="launchCurrentInVlc()" title="Abrir no VLC Portable (V)" tabindex="0">
+            <button class="btn-ctrl dpad-focusable tv-hide-pc-only" id="playerBtnVlc" onclick="launchCurrentInVlc()" title="Abrir no VLC Portable (V)" tabindex="0">
               <svg width="18" height="18" viewBox="0 0 24 24" fill="#ff8800">
                 <path d="M12 2L4 18h16L12 2zm0 4.5l4.5 9h-9L12 6.5zM7 20h10v2H7v-2z"/>
               </svg>
             </button>
 
             <!-- VELOCIDADE DE REPRODUÇÃO -->
-            <button class="btn-ctrl dpad-focusable" id="btnSpeed" onclick="cyclePlaybackSpeed()" title="Velocidade de Reprodução ([ / ])" tabindex="0">
+            <button class="btn-ctrl dpad-focusable tv-hide-pc-only" id="btnSpeed" onclick="cyclePlaybackSpeed()" title="Velocidade de Reprodução ([ / ])" tabindex="0">
               <span id="speedLabel" style="font-size: 12px; font-weight: 800; min-width: 22px;">1x</span>
             </button>
 
             <!-- PICTURE IN PICTURE -->
-            <button class="btn-ctrl dpad-focusable" id="btnPiP" onclick="togglePictureInPicture()" title="Janela Flutuante / PiP (P)" tabindex="0">
+            <button class="btn-ctrl dpad-focusable tv-hide-pc-only" id="btnPiP" onclick="togglePictureInPicture()" title="Janela Flutuante / PiP (P)" tabindex="0">
               <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
                 <rect x="2" y="3" width="20" height="14" rx="2"></rect>
                 <rect x="12" y="9" width="8" height="6" rx="1" fill="currentColor"></rect>
@@ -9878,6 +10012,7 @@
                   <path d="M3 18v-6a9 9 0 0 1 18 0v6"></path>
                   <path d="M21 19a2 2 0 0 1-2 2h-1a2 2 0 0 1-2-2v-3a2 2 0 0 1 2-2h3zM3 19a2 2 0 0 0 2 2h1a2 2 0 0 0 2-2v-3a2 2 0 0 0-2-2H3z"></path>
                 </svg>
+                <span class="tv-ctrl-label">Áudio</span>
               </button>
               <div id="audioMenu" class="dropdown-menu" style="min-width: 240px;">
                 <div style="font-size: 11px; font-weight: 800; color: var(--primary); text-transform: uppercase; padding: 4px 8px;">Faixa de Áudio</div>
@@ -9891,6 +10026,7 @@
                 <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
                   <path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"></path>
                 </svg>
+                <span class="tv-ctrl-label">Legendas</span>
               </button>
               <div id="subtitlesMenu" class="dropdown-menu" style="min-width: 250px;">
                 <div style="font-size: 11px; font-weight: 800; color: var(--primary); text-transform: uppercase; padding: 4px 8px;">Legendas</div>
@@ -9898,51 +10034,59 @@
                 <hr style="border: 0; border-top: 1px solid var(--border); margin: 6px 0;">
                 <div style="font-size: 11px; font-weight: 700; color: var(--text-muted); padding: 4px 8px;">Tamanho</div>
                 <div style="display: flex; gap: 4px; padding: 4px 8px;">
-                  <button class="season-tab" onclick="setSubSize('sm')">P</button>
-                  <button class="season-tab active" onclick="setSubSize('md')">M</button>
-                  <button class="season-tab" onclick="setSubSize('lg')">G</button>
-                  <button class="season-tab" onclick="setSubSize('xl')">GG</button>
+                  <button class="season-tab dpad-focusable" onclick="setSubSize('sm')">P</button>
+                  <button class="season-tab active dpad-focusable" onclick="setSubSize('md')">M</button>
+                  <button class="season-tab dpad-focusable" onclick="setSubSize('lg')">G</button>
+                  <button class="season-tab dpad-focusable" onclick="setSubSize('xl')">GG</button>
                 </div>
-                <hr style="border: 0; border-top: 1px solid var(--border); margin: 6px 0;">
-                <div style="font-size: 11px; font-weight: 700; color: var(--text-muted); padding: 4px 8px; display: flex; justify-content: space-between; align-items: center;">
-                  <span>Sincronia / Delay</span>
-                  <span id="subSyncValueLabel" style="color: #ff9922; font-weight: 800;">0.0s</span>
+                <div class="tv-hide-pc-only">
+                  <hr style="border: 0; border-top: 1px solid var(--border); margin: 6px 0;">
+                  <div style="font-size: 11px; font-weight: 700; color: var(--text-muted); padding: 4px 8px; display: flex; justify-content: space-between; align-items: center;">
+                    <span>Sincronia / Delay</span>
+                    <span id="subSyncValueLabel" style="color: #ff9922; font-weight: 800;">0.0s</span>
+                  </div>
+                  <div style="display: flex; gap: 4px; padding: 4px 8px; align-items: center; justify-content: space-between;">
+                    <button class="season-tab" onclick="adjustSubSync(-0.5)" title="Atrasar legenda em 0.5s">-0.5s</button>
+                    <button class="season-tab" onclick="adjustSubSync(-0.1)" title="Atrasar legenda em 0.1s">-0.1s</button>
+                    <button class="season-tab" onclick="resetSubSync()" title="Redefinir sincronia">0s</button>
+                    <button class="season-tab" onclick="adjustSubSync(0.1)" title="Adiantar legenda em 0.1s">+0.1s</button>
+                    <button class="season-tab" onclick="adjustSubSync(0.5)" title="Adiantar legenda em 0.5s">+0.5s</button>
+                  </div>
+                  <div style="font-size: 10px; color: var(--text-muted); padding: 2px 8px 4px; line-height: 1.3;">
+                    Use <strong>-</strong> para atrasar ou <strong>+</strong> para adiantar se notar delay na TV.
+                  </div>
+                  <button class="btn-sub-sync-advanced" onclick="openSubSyncModal()" style="width: 100%; margin: 6px 0 4px; padding: 8px 10px; background: rgba(229,9,20,0.18); border: 1px solid rgba(229,9,20,0.45); border-radius: 6px; color: #ff8888; font-size: 11px; font-weight: 700; cursor: pointer; display: flex; align-items: center; justify-content: center; gap: 6px; transition: background 0.2s;">
+                    <span>⚡</span> Sincronizador Inteligente (Alinhador de Fala)
+                  </button>
+                  <hr style="border: 0; border-top: 1px solid var(--border); margin: 6px 0;">
+                  <button class="btn-download-sub-player" id="btnDownloadSubPlayer" onclick="downloadSubtitlesInPlayer()">
+                    <span>📥</span> Baixar Legenda pt-BR Online
+                  </button>
+                  <div id="playerSubDownloadStatus" style="font-size: 11px; padding: 4px 8px; display: none;"></div>
                 </div>
-                <div style="display: flex; gap: 4px; padding: 4px 8px; align-items: center; justify-content: space-between;">
-                  <button class="season-tab" onclick="adjustSubSync(-0.5)" title="Atrasar legenda em 0.5s">-0.5s</button>
-                  <button class="season-tab" onclick="adjustSubSync(-0.1)" title="Atrasar legenda em 0.1s">-0.1s</button>
-                  <button class="season-tab" onclick="resetSubSync()" title="Redefinir sincronia">0s</button>
-                  <button class="season-tab" onclick="adjustSubSync(0.1)" title="Adiantar legenda em 0.1s">+0.1s</button>
-                  <button class="season-tab" onclick="adjustSubSync(0.5)" title="Adiantar legenda em 0.5s">+0.5s</button>
-                </div>
-                <div style="font-size: 10px; color: var(--text-muted); padding: 2px 8px 4px; line-height: 1.3;">
-                  Use <strong>-</strong> para atrasar ou <strong>+</strong> para adiantar se notar delay na TV.
-                </div>
-                <button class="btn-sub-sync-advanced" onclick="openSubSyncModal()" style="width: 100%; margin: 6px 0 4px; padding: 8px 10px; background: rgba(229,9,20,0.18); border: 1px solid rgba(229,9,20,0.45); border-radius: 6px; color: #ff8888; font-size: 11px; font-weight: 700; cursor: pointer; display: flex; align-items: center; justify-content: center; gap: 6px; transition: background 0.2s;">
-                  <span>⚡</span> Sincronizador Inteligente (Alinhador de Fala)
-                </button>
-                <hr style="border: 0; border-top: 1px solid var(--border); margin: 6px 0;">
-                <button class="btn-download-sub-player" id="btnDownloadSubPlayer" onclick="downloadSubtitlesInPlayer()">
-                  <span>📥</span> Baixar Legenda pt-BR Online
-                </button>
-                <div id="playerSubDownloadStatus" style="font-size: 11px; padding: 4px 8px; display: none;"></div>
               </div>
             </div>
 
             <!-- BOTÃO DIRETO DO SINCRONIZADOR DE LEGENDAS -->
-            <button class="btn-ctrl dpad-focusable" onclick="openSubSyncModal()" title="Sincronizador Inteligente / Alinhador de Fala (S)" style="color: #ff9922;" tabindex="0">
+            <button class="btn-ctrl dpad-focusable tv-hide-pc-only" onclick="openSubSyncModal()" title="Sincronizador Inteligente / Alinhador de Fala (S)" style="color: #ff9922;" tabindex="0">
               <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
                 <polygon points="13 2 3 14 12 14 11 22 21 10 12 10 13 2"></polygon>
               </svg>
             </button>
 
             <!-- FULLSCREEN -->
-            <button class="btn-ctrl dpad-focusable" id="btnFullscreen" onclick="toggleFullscreen()" title="Tela Cheia (F)" tabindex="0">
+            <button class="btn-ctrl dpad-focusable tv-hide-pc-only" id="btnFullscreen" onclick="toggleFullscreen()" title="Tela Cheia (F)" tabindex="0">
               <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
                 <path d="M8 3H5a2 2 0 0 0-2 2v3m18 0V5a2 2 0 0 0-2-2h-3m0 18h3a2 2 0 0 0 2-2v-3M3 16v3a2 2 0 0 0 2 2h3"></path>
               </svg>
             </button>
           </div>
+        </div>
+        <div class="tv-player-hint" aria-hidden="true">
+          <span><kbd>OK</kbd> Pausar / Play</span>
+          <span><kbd>◀ ▶</kbd> Voltar / Avançar 10s</span>
+          <span><kbd>▲ ▼</kbd> Controles e Legendas</span>
+          <span><kbd>Voltar</kbd> Sair</span>
         </div>
       </div>
     </div>
@@ -11019,8 +11163,45 @@ function optimizePosterUrl(url, size = 'w342') {
       ambilightEnabled: localStorage.getItem('cinelocal_ambilight') !== 'false',
       sleepTimerMinutes: 0,
       sleepTimerTarget: null,
-      sleepTimerInterval: null
+      sleepTimerInterval: null,
+      tvHudNavActive: false,
+      _lastDropdownTrigger: null
     };
+
+    function isTvUiMode() {
+      return !!(document.body && document.body.classList.contains('is-tv'));
+    }
+
+    function enforceTvFixedVolume() {
+      const video = document.getElementById('mainVideo');
+      if (video) {
+        video.volume = 1.0;
+        video.muted = false;
+      }
+      if (typeof gainNode !== 'undefined' && gainNode) {
+        gainNode.gain.value = 1.0;
+      }
+    }
+
+    function exitTvPlayerHudNav(hideHudIfPlaying = false) {
+      state.tvHudNavActive = false;
+      state._lastDropdownTrigger = null;
+      ['subtitlesMenu', 'audioMenu', 'sleepTimerMenu'].forEach(id => {
+        const m = document.getElementById(id);
+        if (m) m.classList.remove('active');
+      });
+      document.querySelectorAll('.player-bottom-controls .tv-focused').forEach(el => el.classList.remove('tv-focused'));
+      if (document.activeElement && document.activeElement.closest('.player-bottom-controls')) {
+        document.activeElement.blur();
+      }
+      if (hideHudIfPlaying) {
+        const container = document.getElementById('playerContainer');
+        const video = document.getElementById('mainVideo');
+        if (container && video && !video.paused) {
+          container.classList.add('controls-hidden');
+        }
+      }
+    }
 
     document.addEventListener('DOMContentLoaded', async () => {
       detectProtocol();
@@ -12994,6 +13175,10 @@ function optimizePosterUrl(url, size = 'w342') {
       }
 
       state.currentPlaying = { ...channel, isLive: true };
+      if (isTvUiMode()) {
+        enforceTvFixedVolume();
+        stopAmbilightLoop();
+      }
 
       // Limpa HLS anterior
       if (window.currentHlsInstance) {
@@ -13141,6 +13326,7 @@ function optimizePosterUrl(url, size = 'w342') {
     }
 
     function openCurrentLiveInVlc() {
+      if (isTvUiMode()) return;
       if (state.currentPlaying && state.currentPlaying.streamUrl) {
         openLiveChannelInVlc(state.currentPlaying);
       }
@@ -13844,7 +14030,7 @@ function optimizePosterUrl(url, size = 'w342') {
       const watchedBtn = document.getElementById('detailBtnWatched');
       const vlcBtn = document.getElementById('detailBtnVlc');
 
-      if (vlcBtn) vlcBtn.style.display = state.vlcAvailable ? 'inline-flex' : 'none';
+      if (vlcBtn) vlcBtn.style.display = (state.vlcAvailable && !isTvUiMode()) ? 'inline-flex' : 'none';
 
       // Progresso inteligente
       const prog = getWatchProgress(item.id);
@@ -14190,7 +14376,7 @@ function optimizePosterUrl(url, size = 'w342') {
         document.getElementById('heroDesc').innerText = desc;
 
         const heroVlc = document.getElementById('heroBtnVlc');
-        if (heroVlc) heroVlc.style.display = state.vlcAvailable ? 'inline-flex' : 'none';
+        if (heroVlc) heroVlc.style.display = (state.vlcAvailable && !isTvUiMode()) ? 'inline-flex' : 'none';
       };
 
       if (animated && content) {
@@ -15992,7 +16178,7 @@ function optimizePosterUrl(url, size = 'w342') {
       linksEl.innerHTML = linksHtml;
 
       const vlcBtn = document.getElementById('movieModalBtnVlc');
-      if (vlcBtn) vlcBtn.style.display = state.vlcAvailable ? 'inline-flex' : 'none';
+      if (vlcBtn) vlcBtn.style.display = (state.vlcAvailable && !isTvUiMode()) ? 'inline-flex' : 'none';
 
       // Continuar assistindo / Retomar no modal
       const resumeBtn = document.getElementById('movieModalBtnResume');
@@ -16123,7 +16309,7 @@ function optimizePosterUrl(url, size = 'w342') {
             <button class="card-btn-play" onclick="event.stopPropagation(); playEpisode('${series.id}', ${seasonIdx}, ${ep.episodeNumber})">
               ▶ Assistir
             </button>
-            ${state.vlcAvailable ? `
+            ${(state.vlcAvailable && !isTvUiMode()) ? `
             <button class="card-btn-vlc" onclick="event.stopPropagation(); launchVlc('${ep.videoPath}')">
               VLC
             </button>` : ''}
@@ -16558,6 +16744,7 @@ function optimizePosterUrl(url, size = 'w342') {
 
     /* PICTURE IN PICTURE (PiP NATIVO) */
     async function togglePictureInPicture() {
+      if (isTvUiMode()) return;
       const video = document.getElementById('mainVideo');
       if (!video) return;
       try {
@@ -16599,6 +16786,10 @@ function optimizePosterUrl(url, size = 'w342') {
     }
 
     function setPlayerVolume(val, showToastMsg = false) {
+      if (isTvUiMode()) {
+        enforceTvFixedVolume();
+        return;
+      }
       val = Math.max(0, Math.min(300, parseInt(val) || 0));
       playerVolume = val;
       const video = document.getElementById('mainVideo');
@@ -16655,6 +16846,10 @@ function optimizePosterUrl(url, size = 'w342') {
     }
 
     function toggleMute() {
+      if (isTvUiMode()) {
+        enforceTvFixedVolume();
+        return;
+      }
       if (playerVolume > 0) {
         previousVolume = playerVolume;
         setPlayerVolume(0, true);
@@ -16664,6 +16859,10 @@ function optimizePosterUrl(url, size = 'w342') {
     }
 
     function cycleVolumeBoost() {
+      if (isTvUiMode()) {
+        enforceTvFixedVolume();
+        return;
+      }
       const levels = [100, 150, 200, 250, 300];
       let next = levels.find(l => l > playerVolume);
       if (!next) next = 100;
@@ -16733,6 +16932,8 @@ function optimizePosterUrl(url, size = 'w342') {
       state.transcodeVideo = false;
       state.currentAudioIndex = 1;
       state.mediaTotalDuration = (media.duration && media.duration > 30) ? media.duration : 0;
+      state.tvHudNavActive = false;
+      state._lastDropdownTrigger = null;
       media._ffmpegStage = 0;
       clearInterval(nextEpCountdownTimer);
       const nextToast = document.getElementById('nextEpisodeToast');
@@ -16767,7 +16968,7 @@ function optimizePosterUrl(url, size = 'w342') {
       }
 
       const playerVlc = document.getElementById('playerBtnVlc');
-      if (playerVlc) playerVlc.style.display = state.vlcAvailable ? 'inline-flex' : 'none';
+      if (playerVlc) playerVlc.style.display = (state.vlcAvailable && !isTvUiMode()) ? 'inline-flex' : 'none';
 
       // Posicionamento de retomada
       let targetTime = startTime;
@@ -16787,12 +16988,17 @@ function optimizePosterUrl(url, size = 'w342') {
         ? getLiveStreamUrl(rawPath, media.referer, media.userAgent)
         : safeMediaUrl(rawPath);
 
-      setPlayerVolume(playerVolume, false);
+      if (isTvUiMode()) {
+        enforceTvFixedVolume();
+      } else {
+        setPlayerVolume(playerVolume, false);
+      }
 
       // Velocidade
-      video.playbackRate = state.playbackSpeed || 1.0;
+      const effectiveSpeed = isTvUiMode() ? 1.0 : (state.playbackSpeed || 1.0);
+      video.playbackRate = effectiveSpeed;
       const speedLabel = document.getElementById('speedLabel');
-      if (speedLabel) speedLabel.innerText = `${state.playbackSpeed || 1.0}x`;
+      if (speedLabel) speedLabel.innerText = `${effectiveSpeed}x`;
 
       video.onloadedmetadata = () => {
         if (!isRemoteUrl && !state.isTranscoding && isHttpOrigin && state.ffmpegAvailable && video.videoWidth === 0) {
@@ -17051,9 +17257,11 @@ function optimizePosterUrl(url, size = 'w342') {
 
       // Ambilight
       const ambCanvas = document.getElementById('playerAmbientGlowCanvas');
-      if (ambCanvas) ambCanvas.classList.toggle('active', state.ambilightEnabled);
+      const ambActive = state.ambilightEnabled && !isTvUiMode();
+      if (ambCanvas) ambCanvas.classList.toggle('active', ambActive);
       const btnAmb = document.getElementById('btnAmbilight');
-      if (btnAmb) btnAmb.classList.toggle('active', state.ambilightEnabled);
+      if (btnAmb) btnAmb.classList.toggle('active', ambActive);
+      if (isTvUiMode()) stopAmbilightLoop();
 
       // Subtitle download status
       const subStatus = document.getElementById('playerSubDownloadStatus');
@@ -17136,6 +17344,12 @@ function optimizePosterUrl(url, size = 'w342') {
 
     function closePlayer() {
       state._playSessionSeq++;
+      state.tvHudNavActive = false;
+      state._lastDropdownTrigger = null;
+      ['subtitlesMenu', 'audioMenu', 'sleepTimerMenu'].forEach(id => {
+        const m = document.getElementById(id);
+        if (m) m.classList.remove('active');
+      });
       const pModal = document.getElementById('playerModal');
       if (pModal) pModal.classList.remove('is-livetv');
       const guideRail = document.getElementById('liveTvQuickGuideRail');
@@ -17265,6 +17479,7 @@ function optimizePosterUrl(url, size = 'w342') {
     }
 
     function toggleFullscreen() {
+      if (isTvUiMode()) return;
       if (!document.fullscreenElement) {
         document.getElementById('playerModal').requestFullscreen().catch(() => {});
       } else {
@@ -17399,8 +17614,10 @@ function optimizePosterUrl(url, size = 'w342') {
         if (playIcon) playIcon.style.display = 'none';
         if (pauseIcon) pauseIcon.style.display = 'block';
         showCenterPulse('play');
-        if (state.ambilightEnabled) {
+        if (state.ambilightEnabled && !isTvUiMode()) {
           startAmbilightLoop();
+        } else {
+          stopAmbilightLoop();
         }
         resetControlsTimer();
       });
@@ -18181,6 +18398,10 @@ function optimizePosterUrl(url, size = 'w342') {
     let ambilightLastTs = 0;
 
     function toggleAmbilight() {
+      if (isTvUiMode()) {
+        stopAmbilightLoop();
+        return;
+      }
       state.ambilightEnabled = !state.ambilightEnabled;
       localStorage.setItem('cinelocal_ambilight', state.ambilightEnabled);
       const btn = document.getElementById('btnAmbilight');
@@ -18196,6 +18417,10 @@ function optimizePosterUrl(url, size = 'w342') {
     }
 
     function startAmbilightLoop() {
+      if (isTvUiMode()) {
+        stopAmbilightLoop();
+        return;
+      }
       if (ambilightRafId) cancelAnimationFrame(ambilightRafId);
       const canvas = document.getElementById('playerAmbientGlowCanvas');
       const video = document.getElementById('mainVideo');
@@ -18910,7 +19135,27 @@ function optimizePosterUrl(url, size = 'w342') {
 
     function toggleDropdown(menuId) {
       const m = document.getElementById(menuId);
+      if (!m) return;
+      const willOpen = !m.classList.contains('active');
+      if (willOpen && m.closest('#playerModal')) {
+        document.querySelectorAll('#playerModal .dropdown-menu.active').forEach(other => {
+          if (other !== m) other.classList.remove('active');
+        });
+        if (menuId === 'subtitlesMenu') state._lastDropdownTrigger = document.getElementById('btnSubMenu');
+        else if (menuId === 'audioMenu') state._lastDropdownTrigger = document.getElementById('btnAudioMenu');
+        else state._lastDropdownTrigger = document.activeElement;
+      }
       m.classList.toggle('active');
+      if (m.classList.contains('active') && isTvUiMode() && m.closest('#playerModal')) {
+        requestAnimationFrame(() => {
+          const items = Array.from(m.querySelectorAll('button, .track-item, div[onclick]')).filter(el => {
+            const r = el.getBoundingClientRect();
+            return r.width > 0 && r.height > 0 && window.getComputedStyle(el).display !== 'none';
+          });
+          const preferred = items.find(el => el.classList.contains('active')) || items[0];
+          if (preferred && typeof setTvFocus === 'function') setTvFocus(preferred);
+        });
+      }
     }
 
     function handleViewportClick(e) {
@@ -18931,6 +19176,10 @@ function optimizePosterUrl(url, size = 'w342') {
         state.controlsTimeout = setTimeout(() => {
           if (!document.querySelector('.dropdown-menu.active')) {
             container.classList.add('controls-hidden');
+            if (isTvUiMode()) {
+              state.tvHudNavActive = false;
+              document.querySelectorAll('.player-bottom-controls .tv-focused').forEach(el => el.classList.remove('tv-focused'));
+            }
           }
         }, 3500);
       }
@@ -19234,6 +19483,7 @@ function optimizePosterUrl(url, size = 'w342') {
     }
 
     function launchCurrentInVlc() {
+      if (isTvUiMode()) return;
       if (state.vlcAvailable === false) {
         showToast('VLC não detectado. Reproduzindo no player web nativo.');
         return;
@@ -19494,39 +19744,104 @@ function optimizePosterUrl(url, size = 'w342') {
 
       function executeRemoteCommand(action, payload) {
         const isPlayerOpen = document.getElementById('playerModal') && document.getElementById('playerModal').classList.contains('active');
+        const tvMode = isTvUiMode();
 
         switch(action) {
           case 'up':
             if (isPlayerOpen) {
-              setPlayerVolume(playerVolume + 5, true);
+              if (tvMode) {
+                const pCtrls = Array.from(document.querySelectorAll('.player-bottom-controls .btn-ctrl.dpad-focusable, .player-bottom-controls .btn-ctrl'))
+                  .filter(el => {
+                    const r = el.getBoundingClientRect();
+                    return r.width > 0 && r.height > 0 && window.getComputedStyle(el).display !== 'none' && window.getComputedStyle(el).visibility !== 'hidden';
+                  });
+                state.tvHudNavActive = true;
+                resetControlsTimer();
+                const targetBtn = document.getElementById('btnPlayPause') || pCtrls[0];
+                if (targetBtn && typeof setTvFocus === 'function') setTvFocus(targetBtn);
+              } else {
+                setPlayerVolume(playerVolume + 5, true);
+              }
             } else {
               handleDpadNavigation('ArrowUp');
             }
             break;
           case 'down':
             if (isPlayerOpen) {
-              setPlayerVolume(playerVolume - 5, true);
+              if (tvMode) {
+                if (state.tvHudNavActive) {
+                  exitTvPlayerHudNav(true);
+                } else {
+                  const pCtrls = Array.from(document.querySelectorAll('.player-bottom-controls .btn-ctrl.dpad-focusable, .player-bottom-controls .btn-ctrl'))
+                    .filter(el => {
+                      const r = el.getBoundingClientRect();
+                      return r.width > 0 && r.height > 0 && window.getComputedStyle(el).display !== 'none' && window.getComputedStyle(el).visibility !== 'hidden';
+                    });
+                  state.tvHudNavActive = true;
+                  resetControlsTimer();
+                  const targetBtn = document.getElementById('btnPlayPause') || pCtrls[0];
+                  if (targetBtn && typeof setTvFocus === 'function') setTvFocus(targetBtn);
+                }
+              } else {
+                setPlayerVolume(playerVolume - 5, true);
+              }
             } else {
               handleDpadNavigation('ArrowDown');
             }
             break;
           case 'left':
             if (isPlayerOpen) {
-              skipTime(-10);
+              if (tvMode && state.tvHudNavActive) {
+                const pCtrls = Array.from(document.querySelectorAll('.player-bottom-controls .btn-ctrl.dpad-focusable, .player-bottom-controls .btn-ctrl'))
+                  .filter(el => {
+                    const r = el.getBoundingClientRect();
+                    return r.width > 0 && r.height > 0 && window.getComputedStyle(el).display !== 'none' && window.getComputedStyle(el).visibility !== 'hidden';
+                  });
+                const cur = document.querySelector('.player-bottom-controls .tv-focused');
+                const idx = pCtrls.indexOf(cur);
+                if (pCtrls.length > 0 && typeof setTvFocus === 'function') {
+                  setTvFocus(idx > 0 ? pCtrls[idx - 1] : pCtrls[0]);
+                }
+                resetControlsTimer();
+              } else {
+                skipTime(-10);
+                resetControlsTimer();
+              }
             } else {
               handleDpadNavigation('ArrowLeft');
             }
             break;
           case 'right':
             if (isPlayerOpen) {
-              skipTime(10);
+              if (tvMode && state.tvHudNavActive) {
+                const pCtrls = Array.from(document.querySelectorAll('.player-bottom-controls .btn-ctrl.dpad-focusable, .player-bottom-controls .btn-ctrl'))
+                  .filter(el => {
+                    const r = el.getBoundingClientRect();
+                    return r.width > 0 && r.height > 0 && window.getComputedStyle(el).display !== 'none' && window.getComputedStyle(el).visibility !== 'hidden';
+                  });
+                const cur = document.querySelector('.player-bottom-controls .tv-focused');
+                const idx = pCtrls.indexOf(cur);
+                if (pCtrls.length > 0 && typeof setTvFocus === 'function') {
+                  setTvFocus(idx !== -1 && idx < pCtrls.length - 1 ? pCtrls[idx + 1] : pCtrls[0]);
+                }
+                resetControlsTimer();
+              } else {
+                skipTime(10);
+                resetControlsTimer();
+              }
             } else {
               handleDpadNavigation('ArrowRight');
             }
             break;
           case 'enter':
             if (isPlayerOpen) {
-              togglePlayPause();
+              if (tvMode && state.tvHudNavActive) {
+                const cur = document.querySelector('.player-bottom-controls .tv-focused');
+                if (cur && typeof cur.click === 'function') cur.click();
+                else togglePlayPause();
+              } else {
+                togglePlayPause();
+              }
             } else {
               const focused = document.querySelector('.tv-focused') || (document.activeElement && document.activeElement !== document.body ? document.activeElement : null);
               if (focused && typeof focused.click === 'function') {
@@ -19555,35 +19870,37 @@ function optimizePosterUrl(url, size = 'w342') {
             skipTime(-60);
             break;
           case 'vol_up':
-            setPlayerVolume(playerVolume + 5, true);
+            if (!tvMode) setPlayerVolume(playerVolume + 5, true);
             break;
           case 'vol_down':
-            setPlayerVolume(playerVolume - 5, true);
+            if (!tvMode) setPlayerVolume(playerVolume - 5, true);
             break;
           case 'mute':
-            toggleMute();
+            if (!tvMode) toggleMute();
             break;
           case 'fullscreen':
-            toggleFullscreen();
+            if (!tvMode) toggleFullscreen();
             break;
           case 'sub_sync_minus':
-            adjustSubSync(-0.1);
+            if (!tvMode) adjustSubSync(-0.1);
             break;
           case 'sub_sync_plus':
-            adjustSubSync(0.1);
+            if (!tvMode) adjustSubSync(0.1);
             break;
           case 'sub_toggle':
-            if (state.activeSubtitle) {
+            if (typeof cycleSubtitlesQuick === 'function') {
+              cycleSubtitlesQuick();
+            } else if (state.activeSubtitle) {
               disableSubtitles(true);
             } else if (state.currentPlaying && state.currentPlaying.subtitles && state.currentPlaying.subtitles.length > 0) {
               selectSubtitle(state.currentPlaying.subtitles[0].path, true);
             }
             break;
           case 'sleep_timer':
-            cycleSleepTimer();
+            if (!tvMode) cycleSleepTimer();
             break;
           case 'ambilight_toggle':
-            toggleAmbilight();
+            if (!tvMode) toggleAmbilight();
             break;
           case 'search':
             const q = (payload && payload.query !== undefined) ? payload.query : '';
@@ -20534,6 +20851,15 @@ function optimizePosterUrl(url, size = 'w342') {
     function handleGlobalBack() {
       const isPlayerOpen = document.getElementById('playerModal') && document.getElementById('playerModal').classList.contains('active');
       if (isPlayerOpen) {
+        const activePlayerDropdown = document.querySelector('#playerModal .dropdown-menu.active');
+        if (activePlayerDropdown) {
+          activePlayerDropdown.classList.remove('active');
+          if (state.tvHudNavActive) {
+            const trig = state._lastDropdownTrigger || document.getElementById('btnSubMenu') || document.getElementById('btnPlayPause');
+            if (trig && typeof setTvFocus === 'function') setTvFocus(trig);
+          }
+          return;
+        }
         const rail = document.getElementById('tvPlayerQuickRail');
         if (rail && window.getComputedStyle(rail).display !== 'none') {
           closeTvQuickRail();
@@ -20542,6 +20868,10 @@ function optimizePosterUrl(url, size = 'w342') {
         const guide = document.getElementById('liveTvQuickGuideRail');
         if (guide && guide.classList.contains('active')) {
           guide.classList.remove('active');
+          return;
+        }
+        if (isTvUiMode() && state.tvHudNavActive) {
+          exitTvPlayerHudNav(true);
           return;
         }
         closePlayer();
@@ -20587,7 +20917,7 @@ function optimizePosterUrl(url, size = 'w342') {
           'MediaPlay', 'MediaPause', 'MediaPlayPause', 'MediaStop',
           'MediaFastForward', 'MediaRewind', '10009', 'Return',
           'ColorF0Red', 'ColorF1Green', 'ColorF2Yellow', 'ColorF3Blue',
-          'ChannelUp', 'ChannelDown', 'VolumeUp', 'VolumeDown', 'VolumeMute'
+          'ChannelUp', 'ChannelDown'
         ];
         tizenKeys.forEach(k => {
           try { tizen.tvinputdevice.registerKey(k); } catch(e){}
@@ -20714,10 +21044,23 @@ function optimizePosterUrl(url, size = 'w342') {
             const dropItems = Array.from(activeDropdown.querySelectorAll('.track-item, button, div[onclick]'))
               .filter(el => {
                 const r = el.getBoundingClientRect();
-                return r.width > 0 && r.height > 0;
+                return r.width > 0 && r.height > 0 && window.getComputedStyle(el).display !== 'none';
               });
             const curDropFocused = activeDropdown.querySelector('.tv-focused') || (document.activeElement && dropItems.includes(document.activeElement) ? document.activeElement : null);
             const dropIdx = dropItems.indexOf(curDropFocused);
+
+            if (curDropFocused && curDropFocused.classList.contains('season-tab') && (normKey === 'ArrowLeft' || normKey === 'ArrowRight')) {
+              e.preventDefault();
+              const tabSiblings = Array.from(curDropFocused.parentElement.querySelectorAll('.season-tab'))
+                .filter(el => {
+                  const r = el.getBoundingClientRect();
+                  return r.width > 0 && r.height > 0 && window.getComputedStyle(el).display !== 'none';
+                });
+              const tIdx = tabSiblings.indexOf(curDropFocused);
+              if (normKey === 'ArrowLeft' && tIdx > 0) setTvFocus(tabSiblings[tIdx - 1]);
+              else if (normKey === 'ArrowRight' && tIdx !== -1 && tIdx < tabSiblings.length - 1) setTvFocus(tabSiblings[tIdx + 1]);
+              return;
+            }
 
             if (normKey === 'ArrowDown') {
               e.preventDefault();
@@ -20730,19 +21073,131 @@ function optimizePosterUrl(url, size = 'w342') {
               return;
             } else if (normKey === 'Enter') {
               e.preventDefault();
+              const isSizeTab = !!(curDropFocused && curDropFocused.classList.contains('season-tab'));
               if (curDropFocused && typeof curDropFocused.click === 'function') {
                 curDropFocused.click();
               }
-              activeDropdown.classList.remove('active');
+              if (!isSizeTab) {
+                activeDropdown.classList.remove('active');
+                if (isTvUiMode() && state.tvHudNavActive) {
+                  const trig = state._lastDropdownTrigger || document.getElementById('btnSubMenu') || playerControls[0];
+                  if (trig && typeof setTvFocus === 'function') setTvFocus(trig);
+                }
+              }
               return;
             } else if (normKey === 'Escape' || normKey === 'ArrowLeft' || normKey === 'Back') {
               e.preventDefault();
               activeDropdown.classList.remove('active');
+              if (isTvUiMode() && state.tvHudNavActive) {
+                const trig = state._lastDropdownTrigger || document.getElementById('btnSubMenu') || playerControls[0];
+                if (trig && typeof setTvFocus === 'function') setTvFocus(trig);
+              }
               return;
             }
           }
 
-          // 2. SE OS CONTROLES ESTIVEREM OCULTOS (MODO CINEMA)
+          if (isTvUiMode()) {
+            // MODO SMART TV SIMPLIFICADO:
+            // OK = Play/Pause direto | ◀/▶ = -10s/+10s | ▲/▼ = abre HUD minimalista (sem volume/PiP/VLC/fullscreen)
+            if (normKey === 'Play') {
+              e.preventDefault();
+              const v = document.getElementById('mainVideo');
+              if (v && v.paused) v.play().catch(() => {});
+              resetControlsTimer();
+              return;
+            } else if (normKey === 'Pause') {
+              e.preventDefault();
+              const v = document.getElementById('mainVideo');
+              if (v && !v.paused) v.pause();
+              resetControlsTimer();
+              return;
+            } else if (normKey === 'Stop') {
+              e.preventDefault();
+              closePlayer();
+              return;
+            } else if (normKey === 'PageUp' || normKey === 'ChannelUp') {
+              e.preventDefault();
+              skipTime(60);
+              resetControlsTimer();
+              return;
+            } else if (normKey === 'PageDown' || normKey === 'ChannelDown') {
+              e.preventDefault();
+              skipTime(-60);
+              resetControlsTimer();
+              return;
+            }
+
+            if (!state.tvHudNavActive) {
+              if (normKey === 'Enter' || normKey === ' ' || normKey === 'MediaPlayPause') {
+                e.preventDefault();
+                togglePlayPause();
+                return;
+              } else if (normKey === 'ArrowLeft' || normKey === 'MediaRewind') {
+                e.preventDefault();
+                skipTime(-10);
+                resetControlsTimer();
+                return;
+              } else if (normKey === 'ArrowRight' || normKey === 'MediaFastForward') {
+                e.preventDefault();
+                skipTime(10);
+                resetControlsTimer();
+                return;
+              } else if (normKey === 'ArrowUp' || normKey === 'ArrowDown') {
+                e.preventDefault();
+                state.tvHudNavActive = true;
+                resetControlsTimer();
+                const targetCtrl = document.getElementById('btnPlayPause') || playerControls[0];
+                if (targetCtrl && typeof setTvFocus === 'function') setTvFocus(targetCtrl);
+                return;
+              }
+            } else {
+              resetControlsTimer();
+              if (normKey === 'Enter' || normKey === ' ' || normKey === 'MediaPlayPause') {
+                e.preventDefault();
+                if (currentCtrl && typeof currentCtrl.click === 'function') {
+                  currentCtrl.click();
+                } else {
+                  togglePlayPause();
+                }
+                return;
+              } else if (normKey === 'ArrowLeft') {
+                e.preventDefault();
+                if (playerControls.length > 0) {
+                  const idx = playerControls.indexOf(currentCtrl);
+                  setTvFocus(idx > 0 ? playerControls[idx - 1] : playerControls[0]);
+                }
+                return;
+              } else if (normKey === 'ArrowRight') {
+                e.preventDefault();
+                if (playerControls.length > 0) {
+                  const idx = playerControls.indexOf(currentCtrl);
+                  setTvFocus(idx !== -1 && idx < playerControls.length - 1 ? playerControls[idx + 1] : playerControls[0]);
+                }
+                return;
+              } else if (normKey === 'ArrowDown') {
+                e.preventDefault();
+                exitTvPlayerHudNav(true);
+                return;
+              } else if (normKey === 'ArrowUp') {
+                e.preventDefault();
+                resetControlsTimer();
+                return;
+              }
+            }
+
+            if (typeof normKey === 'string' && normKey.toLowerCase() === 'n') {
+              e.preventDefault();
+              playNextEpisode();
+            } else if (typeof normKey === 'string' && normKey.toLowerCase() === 'c') {
+              e.preventDefault();
+              state.tvHudNavActive = true;
+              resetControlsTimer();
+              toggleDropdown('subtitlesMenu');
+            }
+            return;
+          }
+
+          // 2. SE OS CONTROLES ESTIVEREM OCULTOS (MODO CINEMA - PC)
           if (isControlsHidden) {
             if (normKey === 'ArrowLeft' || normKey === 'MediaRewind' || (typeof normKey === 'string' && normKey.toLowerCase() === 'j')) {
               e.preventDefault();
