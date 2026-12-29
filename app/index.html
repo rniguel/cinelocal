@@ -1542,6 +1542,7 @@
     }
 
     .detail-episode-card:hover,
+    .detail-episode-card:focus-visible,
     .detail-episode-card.tv-focused {
       background: rgba(30, 41, 59, 0.95);
       border-color: #ffffff;
@@ -1629,6 +1630,27 @@
       padding: 3px 8px;
       border-radius: 6px;
       text-transform: uppercase;
+    }
+
+    .detail-ep-badge-dual {
+      position: absolute;
+      bottom: 10px;
+      left: 10px;
+      background: rgba(9, 11, 16, 0.86);
+      border: 1px solid rgba(245, 197, 24, 0.55);
+      color: #fde68a;
+      font-size: 11px;
+      font-weight: 800;
+      padding: 3px 8px;
+      border-radius: 6px;
+      letter-spacing: 0.02em;
+    }
+
+    .detail-ep-title-en {
+      font-size: 12.5px;
+      color: #93c5fd;
+      font-weight: 600;
+      margin-bottom: 6px;
     }
 
     .detail-ep-info-body {
@@ -4799,35 +4821,74 @@
       bottom: 120px;
       left: 50%;
       transform: translateX(-50%);
-      text-align: center;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: flex-end;
+      gap: 8px;
+      width: min(86%, 1280px);
       max-width: 88%;
+      text-align: center;
       pointer-events: none;
-      z-index: 40;
+      z-index: 8;
       transition: bottom 0.25s ease-out;
     }
 
     .player-container.controls-hidden .subtitle-display {
-      bottom: 45px;
+      bottom: 42px;
     }
 
-    .subtitle-text {
-      background: rgba(0, 0, 0, 0.82);
+    .subtitle-track {
+      display: inline-flex;
+      flex-direction: column;
+      align-items: center;
+      max-width: 100%;
+      background: rgba(9, 11, 16, 0.8);
+      backdrop-filter: blur(4px);
+      -webkit-backdrop-filter: blur(4px);
+      border: 1px solid rgba(255, 255, 255, 0.14);
+      border-radius: 10px;
+      box-shadow: 0 6px 22px rgba(0, 0, 0, 0.68);
+      text-align: center;
+      text-wrap: balance;
+      word-break: normal;
+      overflow-wrap: break-word;
+    }
+
+    .subtitle-line {
+      display: block;
+    }
+
+    .subtitle-primary {
       color: #ffffff;
+      font-size: 28px;
+      line-height: 1.32;
+      font-weight: 700;
+      letter-spacing: 0.015em;
       padding: 8px 18px;
-      border-radius: 8px;
-      font-size: 24px;
-      line-height: 1.4;
-      font-weight: 600;
-      text-shadow: 0 2px 4px rgba(0, 0, 0, 0.9);
-      white-space: pre-line;
-      box-shadow: 0 4px 16px rgba(0, 0, 0, 0.6);
-      border: 1px solid rgba(255, 255, 255, 0.12);
+      text-shadow: 0 2px 6px rgba(0, 0, 0, 0.95);
     }
 
-    .subtitle-display.size-sm .subtitle-text { font-size: 18px; padding: 6px 14px; }
-    .subtitle-display.size-md .subtitle-text { font-size: 24px; padding: 8px 18px; }
-    .subtitle-display.size-lg .subtitle-text { font-size: 30px; padding: 10px 22px; }
-    .subtitle-display.size-xl .subtitle-text { font-size: 38px; padding: 12px 26px; }
+    .subtitle-secondary {
+      color: #93c5fd;
+      background: rgba(9, 11, 16, 0.72);
+      border-color: rgba(147, 197, 253, 0.22);
+      font-size: 18px;
+      line-height: 1.3;
+      font-weight: 500;
+      letter-spacing: 0.01em;
+      padding: 5px 14px;
+      text-shadow: 0 2px 5px rgba(0, 0, 0, 0.92);
+    }
+
+    .subtitle-display.size-sm .subtitle-primary { font-size: 20px; padding: 6px 14px; }
+    .subtitle-display.size-sm .subtitle-secondary { font-size: 13px; padding: 4px 12px; }
+    .subtitle-display.size-md .subtitle-primary { font-size: 28px; padding: 8px 18px; }
+    .subtitle-display.size-md .subtitle-secondary { font-size: 18px; padding: 5px 14px; }
+    .subtitle-display.size-lg .subtitle-primary { font-size: 36px; padding: 10px 22px; }
+    .subtitle-display.size-lg .subtitle-secondary { font-size: 23px; padding: 6px 16px; }
+    .subtitle-display.size-xl .subtitle-primary { font-size: 44px; padding: 12px 26px; }
+    .subtitle-display.size-xl .subtitle-secondary { font-size: 28px; padding: 7px 18px; }
 
     .player-bottom-controls {
       position: absolute;
@@ -5748,13 +5809,18 @@
       .volume-container {
         display: none !important;
       }
-      .subtitle-text {
-        font-size: 16px !important;
-        padding: 4px 10px !important;
+      .subtitle-primary {
+        font-size: 17px !important;
+        padding: 5px 11px !important;
+      }
+      .subtitle-secondary {
+        font-size: 12px !important;
+        padding: 3px 9px !important;
       }
       .subtitle-display {
         bottom: 70px !important;
         max-width: 95% !important;
+        gap: 5px !important;
       }
       .btn-ctrl {
         padding: 8px;
@@ -7790,10 +7856,10 @@
       transform: scaleY(1.5);
     }
 
-    .subtitle-text {
-      background: rgba(8, 9, 12, 0.72);
-      border: 1px solid rgba(255, 255, 255, 0.08);
-      border-radius: 8px;
+    .subtitle-track {
+      background: rgba(8, 9, 12, 0.78);
+      border: 1px solid rgba(255, 255, 255, 0.1);
+      border-radius: 10px;
       text-shadow: 0 2px 6px rgba(0, 0, 0, 0.95);
     }
 
@@ -9546,8 +9612,9 @@
         <video id="mainVideo" playsinline crossorigin="anonymous" style="position: relative; z-index: 2; width: 100%; height: 100%; object-fit: contain;"></video>
         <video id="previewVideo" preload="metadata" muted playsinline style="display: none;"></video>
 
-        <div id="subtitleDisplay" class="subtitle-display size-md">
-          <span id="subtitleText" class="subtitle-text" style="display: none;"></span>
+        <div id="subtitleDisplay" class="subtitle-display size-md" aria-live="polite">
+          <div id="subtitlePrimary" class="subtitle-track subtitle-primary" style="display: none;"></div>
+          <div id="subtitleSecondary" class="subtitle-track subtitle-secondary" style="display: none;"></div>
         </div>
 
         <div id="playerCenterFeedback" class="player-center-feedback" style="display: none;">
@@ -10920,8 +10987,11 @@ function optimizePosterUrl(url, size = 'w342') {
       currentPlaying: null, // movie ou episode
       currentEpisodeSeries: null,
       currentSeasonIndex: 0,
+      subtitleMode: 'single',
       activeSubtitle: null,
+      activeSecondarySubtitle: null,
       subtitleCues: [],
+      secondarySubtitleCues: [],
       subSyncOffset: parseFloat(localStorage.getItem('cinelocal_sub_sync_offset')) || 0.0,
       subSize: 'md',
       playbackSpeed: 1.0,
@@ -13365,6 +13435,16 @@ function optimizePosterUrl(url, size = 'w342') {
       }, 4500);
     }
 
+    function getSubtitleLabelByPath(subPath) {
+      if (!subPath || !state.currentPlaying || !Array.isArray(state.currentPlaying.subtitles)) return 'Legenda';
+      const found = state.currentPlaying.subtitles.find(s => s.path === subPath);
+      if (!found) return 'Legenda';
+      const lbl = found.label || '';
+      if (lbl.toLowerCase().includes('portugu')) return 'Português';
+      if (lbl.toLowerCase().includes('ingl')) return 'Inglês';
+      return lbl || 'Legenda';
+    }
+
     function updateTvQuickRailLabels() {
       const playLabel = document.getElementById('tvQuickPlayLabel');
       const subLabel = document.getElementById('tvQuickSubLabel');
@@ -13376,7 +13456,13 @@ function optimizePosterUrl(url, size = 'w342') {
         playLabel.textContent = video.paused ? 'Assistir' : 'Pausar';
       }
       if (subLabel) {
-        subLabel.textContent = state.activeSubtitle ? (state.activeSubtitle.language || 'Ativada') : 'Sem Legenda';
+        if (state.subtitleMode === 'dual' && state.activeSubtitle && state.activeSecondarySubtitle) {
+          subLabel.textContent = 'Dupla PT+EN';
+        } else if (state.activeSubtitle) {
+          subLabel.textContent = getSubtitleLabelByPath(state.activeSubtitle);
+        } else {
+          subLabel.textContent = 'Sem Legenda';
+        }
       }
       if (speedLabel && video) {
         speedLabel.textContent = `${video.playbackRate || 1}x`;
@@ -13394,17 +13480,36 @@ function optimizePosterUrl(url, size = 'w342') {
         showToast('Nenhuma legenda externa disponível.');
         return;
       }
+
+      const dualPair = findDualSubtitlePair(subs);
+      if (dualPair) {
+        if (state.subtitleMode === 'dual') {
+          selectSubtitle(dualPair.pt.path, false);
+          showToast(`💬 Legenda: ${dualPair.pt.label || 'Português (Brasil)'}`);
+        } else if (state.activeSubtitle === dualPair.pt.path) {
+          selectSubtitle(dualPair.en.path, false);
+          showToast(`💬 Legenda: ${dualPair.en.label || 'Inglês'}`);
+        } else if (state.activeSubtitle === dualPair.en.path) {
+          disableSubtitles(false);
+          showToast('💬 Legendas desativadas');
+        } else {
+          selectDualSubtitles(dualPair.pt.path, dualPair.en.path, false);
+          showToast('💬 Legenda Dupla: Português + Inglês');
+        }
+        updateTvQuickRailLabels();
+        return;
+      }
       
       if (!state.activeSubtitle) {
-        selectSubtitle(subs[0].path, true);
-        showToast(`💬 Legenda ativada: ${subs[0].language || 'Português'}`);
+        selectSubtitle(subs[0].path, false);
+        showToast(`💬 Legenda ativada: ${subs[0].label || 'Português'}`);
       } else {
-        const idx = subs.findIndex(s => s.path === state.activeSubtitle.path);
+        const idx = subs.findIndex(s => s.path === state.activeSubtitle);
         if (idx !== -1 && idx < subs.length - 1) {
-          selectSubtitle(subs[idx + 1].path, true);
-          showToast(`💬 Legenda: ${subs[idx + 1].language || 'Português'}`);
+          selectSubtitle(subs[idx + 1].path, false);
+          showToast(`💬 Legenda: ${subs[idx + 1].label || 'Português'}`);
         } else {
-          disableSubtitles(true);
+          disableSubtitles(false);
           showToast('💬 Legendas desativadas');
         }
       }
@@ -13969,7 +14074,7 @@ function optimizePosterUrl(url, size = 'w342') {
               const thumbSrc = ep.posterPath ? optimizePosterUrl(ep.posterPath, 'w342') : (series.backdropPath ? optimizePosterUrl(series.backdropPath, 'w342') : seriesThumb);
 
               return `
-                <div class="detail-episode-card dpad-focusable" tabindex="0" onclick="playDetailEpisode(${seasonIdx}, ${epIdx})">
+                <div class="detail-episode-card dpad-focusable" role="button" tabindex="0" aria-label="Episódio ${ep.episodeNumber}: ${escapeHtml(ep.title || `Episódio ${ep.episodeNumber}`)}${ep.hasDualSubtitles ? ' — Legenda Dupla Português e Inglês' : ''}" onclick="playDetailEpisode(${seasonIdx}, ${epIdx})">
                   <div class="detail-ep-thumb-wrap">
                     <img class="detail-ep-thumb-img" src="${thumbSrc}" alt="Episódio ${ep.episodeNumber}" loading="lazy" decoding="async" onerror="this.onerror=null; this.parentElement.classList.add('no-thumb'); this.style.display='none';">
                     <div class="detail-ep-play-overlay">
@@ -13981,6 +14086,7 @@ function optimizePosterUrl(url, size = 'w342') {
                     </div>
                     <span class="detail-ep-badge-num">EP #${String(ep.episodeNumber).padStart(2, '0')}</span>
                     <span class="detail-ep-badge-res">${ep.resolution || '1080p'}</span>
+                    ${ep.hasDualSubtitles ? '<span class="detail-ep-badge-dual">🇧🇷+🇺🇸 PT+EN</span>' : (ep.hasSubtitles ? '<span class="detail-ep-badge-dual">CC</span>' : '')}
                     ${epProgressHtml}
                   </div>
                   <div class="detail-ep-info-body">
@@ -13989,6 +14095,7 @@ function optimizePosterUrl(url, size = 'w342') {
                         <div class="detail-ep-title">${escapeHtml(ep.title || `Episódio ${ep.episodeNumber}`)}</div>
                         <div class="detail-ep-duration">${ep.durationFormatted || ep.sizeFormatted || ep.format || ''}</div>
                       </div>
+                      ${ep.titleEn && ep.titleEn !== ep.title ? `<div class="detail-ep-title-en">${escapeHtml(ep.titleEn)}</div>` : ''}
                       <div class="detail-ep-overview">${escapeHtml(ep.overview || 'Clique com o controle remoto para reproduzir este episódio instantaneamente.')}</div>
                     </div>
                   </div>
@@ -16613,7 +16720,7 @@ function optimizePosterUrl(url, size = 'w342') {
         streamUrl += `&title=${encodeURIComponent((media && media.title) || 'M3U8')}`;
         return streamUrl;
       }
-      return `/api/stream?path=${encodeURIComponent(targetSrc)}&audio=${state.currentAudioIndex}&ss=${seekSec}`;
+      return `/api/stream?path=${encodeURIComponent(targetSrc)}&audio=${state.currentAudioIndex}&ss=${seekSec}${forceTranscode ? '&transcode=1' : ''}`;
     }
 
     function openPlayer(media, isEpisode = false, startTime = 0) {
@@ -16688,6 +16795,10 @@ function optimizePosterUrl(url, size = 'w342') {
       if (speedLabel) speedLabel.innerText = `${state.playbackSpeed || 1.0}x`;
 
       video.onloadedmetadata = () => {
+        if (!isRemoteUrl && !state.isTranscoding && isHttpOrigin && state.ffmpegAvailable && video.videoWidth === 0) {
+          startLocalFfmpegFallback();
+          return;
+        }
         if (!state.isTranscoding && video.duration && isFinite(video.duration) && video.duration > 30) {
           state.mediaTotalDuration = video.duration;
         }
@@ -16696,6 +16807,24 @@ function optimizePosterUrl(url, size = 'w342') {
         }
         video.play().catch(() => {});
       };
+
+      function startLocalFfmpegFallback() {
+        if (playSeq !== state._playSessionSeq || state.isTranscoding || !isHttpOrigin || !state.ffmpegAvailable) return;
+        state.isTranscoding = true;
+        state.transcodeVideo = true;
+        state.transcodeOffset = targetTime || 0;
+        state.transcodeUrl = '';
+        showToast('🔄 Convertendo vídeo para compatibilidade do navegador...');
+        video.onerror = () => {
+          if (playSeq !== state._playSessionSeq) return;
+          showToast(state.vlcAvailable
+            ? '⚠️ Formato não suportado no navegador. Use "Abrir no VLC".'
+            : '⚠️ Não foi possível reproduzir este vídeo.');
+        };
+        video.src = buildStreamUrl(media, targetTime || 0, true);
+        video.load();
+        video.play().catch(() => {});
+      }
 
       if (isHlsVod && window.Hls && Hls.isSupported()) {
         const isTizenTv = /Tizen|SmartTV|webOS|NetCast/i.test(navigator.userAgent);
@@ -16820,23 +16949,36 @@ function optimizePosterUrl(url, size = 'w342') {
               ? '⚠️ Erro ao reproduzir stream. Tente "Abrir no VLC".'
               : '⚠️ Erro ao reproduzir stream remoto.');
           };
+        } else if (isHttpOrigin && state.ffmpegAvailable) {
+          video.onerror = () => {
+            if (playSeq !== state._playSessionSeq) return;
+            startLocalFfmpegFallback();
+          };
         }
       }
 
       // Carrega offset de sincronia específico desta mídia
       state.subSyncOffset = parseFloat(localStorage.getItem('cinelocal_sub_sync_' + media.id)) || 0.0;
 
-      // Legendas
+      // Legendas (prioriza Legenda Dupla PT-BR + Inglês por padrão quando ambas disponíveis)
       state.subtitleCues = [];
+      state.secondarySubtitleCues = [];
+      state.activeSecondarySubtitle = null;
+      state.subtitleMode = 'single';
       renderPlayerSubtitlesList(media);
 
-      if (media.subtitles && media.subtitles.length > 0) {
-        // Se houver legenda em português, ativa automaticamente
-        const ptSub = media.subtitles.find(s => s.label.toLowerCase().includes('portugu') && !s.label.toLowerCase().includes('forçada')) || media.subtitles[0];
-        if (ptSub) {
-          selectSubtitle(ptSub.path, false);
+      const subPref = localStorage.getItem('cinelocal_pref_sub') || 'auto';
+      if (subPref !== 'off' && media.subtitles && media.subtitles.length > 0) {
+        const dualPair = findDualSubtitlePair(media.subtitles);
+        if (dualPair) {
+          selectDualSubtitles(dualPair.pt.path, dualPair.en.path, false);
         } else {
-          disableSubtitles(false);
+          const ptSub = media.subtitles.find(s => s.label.toLowerCase().includes('portugu') && !s.label.toLowerCase().includes('forçada')) || media.subtitles[0];
+          if (ptSub) {
+            selectSubtitle(ptSub.path, false);
+          } else {
+            disableSubtitles(false);
+          }
         }
       } else {
         disableSubtitles(false);
@@ -17319,57 +17461,129 @@ function optimizePosterUrl(url, size = 'w342') {
       return cues;
     }
 
-    function selectSubtitle(subPath, fromUserClick = false) {
-      if (!subPath || typeof subPath !== 'string') return;
-      state.activeSubtitle = subPath;
-      let cues = null;
+    function isPortugueseSub(sub) {
+      if (!sub) return false;
+      if (sub.lang === 'pt') return true;
+      const lbl = (sub.label || '').toLowerCase();
+      const fn = (sub.filename || sub.path || '').toLowerCase();
+      if (sub.lang === 'pt-forced' || lbl.includes('forçada') || fn.includes('.forced.')) return false;
+      return lbl.includes('portugu') || fn.includes('.pt-br.') || fn.includes('.pt.');
+    }
 
+    function isEnglishSub(sub) {
+      if (!sub) return false;
+      if (sub.lang === 'en') return true;
+      const lbl = (sub.label || '').toLowerCase();
+      const fn = (sub.filename || sub.path || '').toLowerCase();
+      return lbl.includes('ingl') || lbl.includes('english') || fn.includes('.en.');
+    }
+
+    function findDualSubtitlePair(subtitles) {
+      if (!Array.isArray(subtitles) || subtitles.length < 2) return null;
+      const pt = subtitles.find(isPortugueseSub);
+      const en = subtitles.find(isEnglishSub);
+      if (pt && en && pt.path !== en.path) {
+        return { pt, en };
+      }
+      return null;
+    }
+
+    async function loadSubtitleCues(subPath) {
+      if (!subPath || typeof subPath !== 'string') return [];
       if (window.LEGENDAS_DB) {
         if (window.LEGENDAS_DB[subPath]) {
-          cues = window.LEGENDAS_DB[subPath];
-        } else {
-          const norm = subPath.replace(/\\/g, '/').toLowerCase();
-          const fname = subPath.split('/').pop().toLowerCase();
-          for (const key of Object.keys(window.LEGENDAS_DB)) {
-            const knorm = key.replace(/\\/g, '/').toLowerCase();
-            if (knorm === norm || knorm.endsWith(fname)) {
-              cues = window.LEGENDAS_DB[key];
-              break;
-            }
+          return window.LEGENDAS_DB[subPath];
+        }
+        const norm = subPath.replace(/\\/g, '/').toLowerCase();
+        const fname = subPath.split('/').pop().toLowerCase();
+        for (const key of Object.keys(window.LEGENDAS_DB)) {
+          const knorm = key.replace(/\\/g, '/').toLowerCase();
+          if (knorm === norm || knorm.endsWith(fname)) {
+            return window.LEGENDAS_DB[key];
           }
         }
       }
+      try {
+        const res = await fetch(encodeURI(subPath));
+        if (!res.ok) return [];
+        const buf = await res.arrayBuffer();
+        let text = '';
+        try {
+          text = new TextDecoder('utf-8', { fatal: true }).decode(buf);
+        } catch (_) {
+          text = new TextDecoder('windows-1252').decode(buf);
+        }
+        return parseClientSRT(text);
+      } catch (e) {
+        return [];
+      }
+    }
 
-      if (cues && cues.length > 0) {
-        state.subtitleCues = cues;
+    function updateSubtitleMenuActiveState() {
+      document.querySelectorAll('#subtitlesList .dropdown-item').forEach(btn => {
+        if (btn.dataset.mode === 'dual') {
+          btn.classList.toggle('active', state.subtitleMode === 'dual');
+        } else if (btn.dataset.path) {
+          btn.classList.toggle('active', state.subtitleMode === 'single' && btn.dataset.path === state.activeSubtitle);
+        } else {
+          btn.classList.toggle('active', state.subtitleMode === 'off' || !state.activeSubtitle);
+        }
+      });
+      if (typeof updateTvQuickRailLabels === 'function') {
+        updateTvQuickRailLabels();
+      }
+    }
+
+    function selectDualSubtitles(ptPath, enPath, fromUserClick = false) {
+      if (!ptPath || !enPath) return;
+      state.subtitleMode = 'dual';
+      state.activeSubtitle = ptPath;
+      state.activeSecondarySubtitle = enPath;
+
+      Promise.all([loadSubtitleCues(ptPath), loadSubtitleCues(enPath)]).then(([ptCues, enCues]) => {
+        if (state.subtitleMode !== 'dual' || state.activeSubtitle !== ptPath) return;
+        state.subtitleCues = ptCues || [];
+        state.secondarySubtitleCues = enCues || [];
+        renderSubtitles(getEffectiveCurrentTime());
+        if (fromUserClick) showToast('🇧🇷+🇺🇸 Legenda Dupla ativada');
+        if (document.getElementById('subSyncModal')?.classList.contains('active')) {
+          refreshSpeechMatcher();
+          updateSubSyncPreview();
+        }
+      });
+
+      updateSubtitleMenuActiveState();
+      if (fromUserClick) {
+        toggleDropdown('subtitlesMenu');
+      }
+    }
+
+    function selectSubtitle(subPath, fromUserClick = false) {
+      if (!subPath || typeof subPath !== 'string') return;
+      state.subtitleMode = 'single';
+      state.activeSubtitle = subPath;
+      state.activeSecondarySubtitle = null;
+      state.secondarySubtitleCues = [];
+
+      const secEl = document.getElementById('subtitleSecondary');
+      if (secEl) {
+        secEl.style.display = 'none';
+        secEl.dataset.currentCue = '';
+        secEl.innerHTML = '';
+      }
+
+      loadSubtitleCues(subPath).then((cues) => {
+        if (state.subtitleMode !== 'single' || state.activeSubtitle !== subPath) return;
+        state.subtitleCues = cues || [];
         renderSubtitles(getEffectiveCurrentTime());
         if (fromUserClick) showToast('Legenda ativada');
         if (document.getElementById('subSyncModal')?.classList.contains('active')) {
           refreshSpeechMatcher();
           updateSubSyncPreview();
         }
-      } else {
-        // Tenta buscar o arquivo .srt diretamente se não estiver no banco
-        fetch(encodeURI(subPath))
-          .then(res => res.ok ? res.text() : Promise.reject())
-          .then(text => {
-            const parsed = parseClientSRT(text);
-            if (parsed.length > 0) {
-              state.subtitleCues = parsed;
-              renderSubtitles(getEffectiveCurrentTime());
-              if (fromUserClick) showToast('Legenda carregada');
-              if (document.getElementById('subSyncModal')?.classList.contains('active')) {
-                refreshSpeechMatcher();
-                updateSubSyncPreview();
-              }
-            }
-          })
-          .catch(() => {});
-      }
-
-      document.querySelectorAll('#subtitlesList .dropdown-item').forEach(btn => {
-        btn.classList.toggle('active', btn.dataset.path === subPath);
       });
+
+      updateSubtitleMenuActiveState();
 
       if (fromUserClick) {
         toggleDropdown('subtitlesMenu');
@@ -17377,17 +17591,20 @@ function optimizePosterUrl(url, size = 'w342') {
     }
 
     function disableSubtitles(fromUserClick = false) {
+      state.subtitleMode = 'off';
       state.activeSubtitle = null;
+      state.activeSecondarySubtitle = null;
       state.subtitleCues = [];
-      const textEl = document.getElementById('subtitleText');
-      if (textEl) {
-        textEl.style.display = 'none';
-        textEl.dataset.currentCue = '';
-        textEl.innerHTML = '';
-      }
-      document.querySelectorAll('#subtitlesList .dropdown-item').forEach(btn => {
-        btn.classList.toggle('active', !btn.dataset.path);
+      state.secondarySubtitleCues = [];
+      ['subtitlePrimary', 'subtitleSecondary'].forEach((id) => {
+        const el = document.getElementById(id);
+        if (el) {
+          el.style.display = 'none';
+          el.dataset.currentCue = '';
+          el.innerHTML = '';
+        }
       });
+      updateSubtitleMenuActiveState();
       if (fromUserClick) {
         toggleDropdown('subtitlesMenu');
         showToast('Legenda desativada');
@@ -17406,9 +17623,19 @@ function optimizePosterUrl(url, size = 'w342') {
       subList.innerHTML = '';
 
       if (media && media.subtitles && media.subtitles.length > 0) {
+        const dualPair = findDualSubtitlePair(media.subtitles);
+        if (dualPair) {
+          const dualBtn = document.createElement('button');
+          dualBtn.className = 'dropdown-item dpad-focusable' + (state.subtitleMode === 'dual' ? ' active' : '');
+          dualBtn.innerText = '🇧🇷+🇺🇸 Dupla (PT-BR + Inglês)';
+          dualBtn.dataset.mode = 'dual';
+          dualBtn.onclick = () => selectDualSubtitles(dualPair.pt.path, dualPair.en.path, true);
+          subList.appendChild(dualBtn);
+        }
+
         media.subtitles.forEach((s) => {
           const btn = document.createElement('button');
-          btn.className = 'dropdown-item' + (state.activeSubtitle === s.path ? ' active' : '');
+          btn.className = 'dropdown-item dpad-focusable' + (state.subtitleMode === 'single' && state.activeSubtitle === s.path ? ' active' : '');
           btn.innerText = s.label;
           btn.dataset.path = s.path;
           btn.onclick = () => selectSubtitle(s.path, true);
@@ -17417,7 +17644,7 @@ function optimizePosterUrl(url, size = 'w342') {
 
         // Adiciona opção Desligada
         const offBtn = document.createElement('button');
-        offBtn.className = 'dropdown-item' + (!state.activeSubtitle ? ' active' : '');
+        offBtn.className = 'dropdown-item dpad-focusable' + (state.subtitleMode === 'off' || !state.activeSubtitle ? ' active' : '');
         offBtn.innerText = 'Desativada';
         offBtn.onclick = () => disableSubtitles(true);
         subList.appendChild(offBtn);
@@ -17681,28 +17908,56 @@ function optimizePosterUrl(url, size = 'w342') {
       refreshSpeechMatcher();
     }
 
-    function renderSubtitles(currTime) {
-      const textEl = document.getElementById('subtitleText');
-      if (!textEl || !state.subtitleCues || state.subtitleCues.length === 0) {
-        if (textEl && textEl.style.display !== 'none') {
-          textEl.style.display = 'none';
-          textEl.dataset.currentCue = '';
+    function formatSubtitleCueHtml(rawText) {
+      const safeLines = String(rawText || '')
+        .replace(/\r\n?/g, '\n')
+        .split('\n')
+        .map(line => line.trim())
+        .filter(Boolean)
+        .map(line => {
+          // Escapa HTML e restaura apenas tags de formatação simples (i, b, u)
+          const escaped = escapeHtml(line)
+            .replace(/&lt;(\/?(?:i|b|u))&gt;/gi, '<$1>');
+          return `<span class="subtitle-line">${escaped}</span>`;
+        });
+      return safeLines.join('');
+    }
+
+    function renderSubtitleTrack(el, cues, adjustedTime) {
+      if (!el) return;
+      if (!cues || cues.length === 0) {
+        if (el.style.display !== 'none') {
+          el.style.display = 'none';
+          el.dataset.currentCue = '';
         }
         return;
       }
-      const adjusted = currTime + state.subSyncOffset;
-      const cue = state.subtitleCues.find(c => adjusted >= (c[0] - 0.05) && adjusted <= (c[1] + 0.05));
+      const cue = cues.find(c => adjustedTime >= (c[0] - 0.05) && adjustedTime <= (c[1] + 0.05));
       if (cue) {
-        if (textEl.dataset.currentCue !== cue[2]) {
-          textEl.dataset.currentCue = cue[2];
-          textEl.innerHTML = cue[2].replace(/\n/g, '<br>');
+        if (el.dataset.currentCue !== cue[2]) {
+          el.dataset.currentCue = cue[2];
+          el.innerHTML = formatSubtitleCueHtml(cue[2]);
         }
-        textEl.style.display = 'inline-block';
-      } else {
-        if (textEl.style.display !== 'none') {
-          textEl.style.display = 'none';
-          textEl.dataset.currentCue = '';
-        }
+        el.style.display = 'inline-flex';
+      } else if (el.style.display !== 'none') {
+        el.style.display = 'none';
+        el.dataset.currentCue = '';
+      }
+    }
+
+    function renderSubtitles(currTime) {
+      const primaryEl = document.getElementById('subtitlePrimary');
+      const secondaryEl = document.getElementById('subtitleSecondary');
+      if (!primaryEl) return;
+
+      const adjusted = currTime + state.subSyncOffset;
+      renderSubtitleTrack(primaryEl, state.subtitleCues, adjusted);
+
+      if (state.subtitleMode === 'dual' && secondaryEl) {
+        renderSubtitleTrack(secondaryEl, state.secondarySubtitleCues, adjusted);
+      } else if (secondaryEl && secondaryEl.style.display !== 'none') {
+        secondaryEl.style.display = 'none';
+        secondaryEl.dataset.currentCue = '';
       }
     }
 

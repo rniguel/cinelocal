@@ -3184,7 +3184,7 @@ class CineLocalStreamingHandler(http.server.SimpleHTTPRequestHandler):
         
         lower_path = path.lower()
         client_ip = self.client_address[0]
-        if any(lower_path.endswith(ext) for ext in ('.mp4', '.mkv', '.avi', '.mov', '.webm')):
+        if any(lower_path.endswith(ext) for ext in ('.mp4', '.mkv', '.avi', '.mov', '.webm', '.m4v')):
             fname = os.path.basename(path)
             if should_log_activity(('stream', client_ip, path), 12):
                 log_event("🍿", "STREAMING", f"Reproduzindo '{fname}' para {client_ip}")
@@ -3196,7 +3196,7 @@ class CineLocalStreamingHandler(http.server.SimpleHTTPRequestHandler):
         ctype = self.guess_type(path)
         if lower_path.endswith('.mkv'):
             ctype = 'video/x-matroska'
-        elif lower_path.endswith('.mp4'):
+        elif lower_path.endswith(('.mp4', '.m4v')):
             ctype = 'video/mp4'
         elif lower_path.endswith('.srt'):
             ctype = 'text/plain; charset=utf-8'

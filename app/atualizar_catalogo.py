@@ -23,7 +23,7 @@ APP_DIR = os.path.dirname(os.path.abspath(__file__))
 if APP_DIR not in sys.path:
     sys.path.insert(0, APP_DIR)
 
-from metadata_db import get_movie_info, get_series_info
+from metadata_db import get_movie_info, get_series_info, get_episode_info
 ROOT_DIR = os.path.dirname(APP_DIR)
 MEDIA_DIR = os.path.join(ROOT_DIR, 'media')
 FILMES_DIR = os.path.join(MEDIA_DIR, 'filmes')
@@ -197,6 +197,7 @@ def probe_audio_and_subs(filepath, cache, stats=None):
     
     audio_langs = []
     has_sub = False
+    video_height = 0
     lower_name = os.path.basename(filepath).lower()
     
     ffmpeg_bin = get_ffmpeg_bin()
@@ -213,6 +214,10 @@ def probe_audio_and_subs(filepath, cache, stats=None):
                 timeout=25
             )
             for line in proc.stderr.splitlines():
+                if 'Video:' in line and video_height == 0:
+                    m_res = re.search(r'(\d{3,4})x(\d{3,4})', line)
+                    if m_res:
+                        video_height = int(m_res.group(2))
                 if 'Audio:' in line:
                     m = re.search(r'Stream #0:\d+(?:\[0x[0-9a-fA-F]+\])?(?:\(([a-zA-Z]{2,4})\))?: Audio:', line)
                     lang = m.group(1).lower() if (m and m.group(1)) else 'und'
@@ -245,7 +250,8 @@ def probe_audio_and_subs(filepath, cache, stats=None):
         'audio': audio_type,
         'audioLabel': audio_label,
         'audioTracks': audio_langs,
-        'hasEmbeddedSubtitles': has_sub
+        'hasEmbeddedSubtitles': has_sub,
+        'videoHeight': video_height
     }
     cache[rel_key] = info
     cache[norm_path] = info
@@ -255,15 +261,20 @@ def probe_audio_and_subs(filepath, cache, stats=None):
 def clean_sub_text(raw_text):
     if not raw_text:
         return ''
+    # Normaliza quebras de linha
+    t = raw_text.replace('\r\n', '\n').replace('\r', '\n')
     # Remove tags de posicionamento ASS/SSA como {\an8}, {y:i}, etc.
-    t = re.sub(r'\{[^}]+\}', '', raw_text)
+    t = re.sub(r'\{[^}]+\}', '', t)
     # Remove tags <font ...> e </font>
     t = re.sub(r'</?font[^>]*>', '', t, flags=re.IGNORECASE)
     # Converte <br/> para \n para padronizar
     t = re.sub(r'<br\s*/?>', '\n', t, flags=re.IGNORECASE)
-    # Limpa tags HTML residuais
-    t = re.sub(r'</?(?!i|b|u\b)[a-z0-9_-]+[^>]*>', '', t, flags=re.IGNORECASE)
-    return t.strip()
+    # Limpa tags HTML residuais (mantendo apenas i, b, u)
+    t = re.sub(r'</?(?!i\b|b\b|u\b)[a-z0-9_-]+[^>]*>', '', t, flags=re.IGNORECASE)
+    # Remove espaços extras por linha preservando quebras de linha limpas
+    lines = [re.sub(r'[ \t]+', ' ', line).strip() for line in t.split('\n')]
+    lines = [line for line in lines if line]
+    return '\n'.join(lines)
 
 def parse_srt(content):
     blocks = re.split(r'\r?\n\r?\n+', content.strip())
@@ -286,12 +297,12 @@ def parse_srt(content):
             cues.append([round(s, 2), round(e, 2), cleaned_txt])
     return cues
 
-def get_resolution(name):
-    if '2160p' in name or '4K' in name:
+def get_resolution(name, video_height=0):
+    if '2160p' in name or '4K' in name or video_height >= 2000:
         return '4K UHD'
-    elif '1080p' in name:
+    elif '1080p' in name or video_height >= 1000:
         return '1080p'
-    elif '720p' in name:
+    elif '720p' in name or video_height >= 700:
         return '720p'
     return 'HD'
 
@@ -311,18 +322,24 @@ def parse_subtitles_for_dir(dir_path, rel_prefix, subtitles_db):
     subtitles = []
     for s in srts:
         srel = f'{rel_prefix}/{s}'.replace('\\', '/')
+        low = s.lower()
         label = 'Português'
-        if '.forced' in s.lower():
+        lang = 'pt'
+        if '.forced' in low:
             label = 'Português (Forçada)'
-        elif '.en' in s.lower():
+            lang = 'pt-forced'
+        elif '.en.' in low or low.endswith('.en.srt'):
             label = 'Inglês'
-        elif '.pt' in s.lower():
+            lang = 'en'
+        elif '.pt-br.' in low or '.pt.' in low or low.endswith(('.pt-br.srt', '.pt.srt')):
             label = 'Português (Brasil)'
+            lang = 'pt'
         
         subtitles.append({
             'filename': s,
             'path': srel,
-            'label': label
+            'label': label,
+            'lang': lang
         })
         content = None
         for enc in ('utf-8-sig', 'utf-8', 'cp1252', 'latin-1'):
@@ -409,7 +426,7 @@ def build_catalog():
                 for sd in subdirs:
                     sd_path = os.path.join(ipath, sd)
                     files = sorted(os.listdir(sd_path))
-                    videos = [f for f in files if f.lower().endswith(('.mkv', '.mp4'))]
+                    videos = [f for f in files if f.lower().endswith(('.mkv', '.mp4', '.m4v'))]
                     posters = [f for f in files if f.lower() == 'poster.jpg']
                     
                     seq_match = re.match(r'^(\d{2})\s*-\s*(.*)', sd)
@@ -472,7 +489,7 @@ def build_catalog():
             else:
                 # Filme Avulso
                 files = sorted(os.listdir(ipath))
-                videos = [f for f in files if f.lower().endswith(('.mkv', '.mp4'))]
+                videos = [f for f in files if f.lower().endswith(('.mkv', '.mp4', '.m4v'))]
                 posters = [f for f in files if f.lower() == 'poster.jpg']
                 
                 rel_prefix = f'../media/filmes/{item}'
@@ -562,7 +579,7 @@ def build_catalog():
                 m_season = re.search(r'(?:Season|Temporada)\s*0*(\d+)', sd, re.IGNORECASE)
                 season_num = int(m_season.group(1)) if m_season else 1
                 
-                ep_files = [f for f in sorted(os.listdir(sd_path)) if f.lower().endswith(('.mkv', '.mp4'))]
+                ep_files = [f for f in sorted(os.listdir(sd_path)) if f.lower().endswith(('.mkv', '.mp4', '.m4v'))]
                 episodes = []
                 
                 rel_prefix = f'../media/series/{item}/{sd}'
@@ -594,15 +611,34 @@ def build_catalog():
                     
                     ep_audio = probe_audio_and_subs(full_ep_path, audio_cache, stats)
                     has_ep_subs = bool(len(ep_subs) > 0 or ep_audio.get('hasEmbeddedSubtitles'))
+                    has_pt_sub = any(s.get('lang') == 'pt' for s in ep_subs)
+                    has_en_sub = any(s.get('lang') == 'en' for s in ep_subs)
+                    has_dual_subs = bool(has_pt_sub and has_en_sub)
+                    
+                    ep_meta = get_episode_info(item, season_num, ep_num)
+                    if ep_meta:
+                        ep_title = ep_meta.get('titlePt') or ep_meta.get('titleEn') or f'Episódio {ep_num}'
+                        ep_title_en = ep_meta.get('titleEn', '')
+                        ep_overview = ep_meta.get('overview', '')
+                        ep_duration_fmt = f"{ep_meta['durationMin']} min" if ep_meta.get('durationMin') else ''
+                    else:
+                        m_fn_title = re.search(r'[sS]\d+[eE]\d+\s*[-–]\s*(.+)$', ep_base)
+                        ep_title = clean_title(m_fn_title.group(1)) if m_fn_title else f'Episódio {ep_num}'
+                        ep_title_en = ''
+                        ep_overview = ''
+                        ep_duration_fmt = ''
                     
                     episodes.append({
                         'id': f'ser_{len(series_catalog)+1}_s{season_num}_e{ep_num}',
                         'episodeNumber': ep_num,
-                        'title': f'Episódio {ep_num}',
+                        'title': ep_title,
+                        'titleEn': ep_title_en,
+                        'overview': ep_overview,
+                        'durationFormatted': ep_duration_fmt,
                         'rawName': ep_file,
                         'videoPath': f'{rel_prefix}/{ep_file}'.replace('\\', '/'),
                         'posterPath': season_poster or series_poster,
-                        'resolution': get_resolution(ep_file),
+                        'resolution': get_resolution(ep_file, ep_audio.get('videoHeight', 0)),
                         'format': os.path.splitext(ep_file)[1][1:].upper(),
                         'sizeBytes': ep_size,
                         'sizeFormatted': f'{ep_size / (1024**3):.2f} GB' if ep_size > 1024**3 else f'{ep_size / (1024**2):.0f} MB',
@@ -610,7 +646,8 @@ def build_catalog():
                         'subtitles': ep_subs,
                         'audio': ep_audio['audio'],
                         'audioLabel': ep_audio['audioLabel'],
-                        'hasSubtitles': has_ep_subs
+                        'hasSubtitles': has_ep_subs,
+                        'hasDualSubtitles': has_dual_subs
                     })
                     
                 seasons_data.append({
@@ -625,6 +662,7 @@ def build_catalog():
                 'arcane': 2021,
                 'chernobyl': 2019,
                 'cyberpunk': 2022,
+                'how i met your mother': 2005,
                 'loki': 2021,
                 'percy jackson': 2023,
                 'pluribus': 2025,
@@ -662,6 +700,7 @@ def build_catalog():
                 series_audio = 'DUB'
                 series_audio_label = 'Dublado'
             series_has_subs = any(all_ep_subs)
+            series_has_dual_subs = any(ep.get('hasDualSubtitles') for s in seasons_data for ep in s['episodes'])
             SERIES_FRANCHISE = {
                 'loki': ('Marvel', 9),
                 'wandavision': ('Marvel', 10),
@@ -688,6 +727,7 @@ def build_catalog():
                 'audio': series_audio,
                 'audioLabel': series_audio_label,
                 'hasSubtitles': series_has_subs,
+                'hasDualSubtitles': series_has_dual_subs,
                 'overview': s_info.get('overview', ''),
                 'cast': s_info.get('cast', []),
                 'creator': s_info.get('creator', ''),

@@ -131,8 +131,57 @@ SERIES_METADATA = {
         'rating': 8.4,
         'tmdbUrl': 'https://www.themoviedb.org/tv/213375-visionquest',
         'imdbUrl': 'https://www.imdb.com/title/tt22985168/'
+    },
+    'how i met your mother': {
+        'title': 'How I Met Your Mother',
+        'year': 2005,
+        'overview': 'Em 2030, o arquiteto Ted Mosby conta aos seus filhos a longa, divertida e emocionante história de como conheceu a mãe deles — revivendo as aventuras, amores e noites inesquecíveis em Nova York ao lado dos amigos Marshall, Lily, Robin e Barney.',
+        'cast': ['Josh Radnor', 'Jason Segel', 'Cobie Smulders', 'Neil Patrick Harris', 'Alyson Hannigan'],
+        'creator': 'Carter Bays & Craig Thomas',
+        'genres': ['Comédia', 'Romance'],
+        'rating': 8.3,
+        'tmdbUrl': 'https://www.themoviedb.org/tv/1100-how-i-met-your-mother',
+        'imdbUrl': 'https://www.imdb.com/title/tt0460649/'
     }
 }
+
+EPISODES_METADATA = {
+    'how i met your mother': {
+        1: {
+            1: {'titleEn': 'Pilot', 'titlePt': 'Piloto', 'overview': 'Em 2030, Ted começa a contar aos filhos como conheceu a mãe deles — começando pelo dia em que Marshall pediu Lily em casamento e ele conheceu Robin no MacLaren’s.', 'durationMin': 22},
+            2: {'titleEn': 'Purple Giraffe', 'titlePt': 'A Girafa Roxa', 'overview': 'Decidido a parecer tranquilo perto de Robin após dizer "eu te amo" cedo demais, Ted dá três festas seguidas no apartamento esperando que ela apareça.', 'durationMin': 22},
+            3: {'titleEn': 'Sweet Taste of Liberty', 'titlePt': 'O Doce Sabor da Liberdade', 'overview': 'Barney convence Ted a embarcar em uma noite "lendária" que começa no bar do aeroporto e termina em um voo inesperado para a Filadélfia.', 'durationMin': 22},
+            4: {'titleEn': 'Return of the Shirt', 'titlePt': 'O Retorno da Camisa', 'overview': 'Ted redescobre uma camisa antiga no fundo do armário e resolve dar uma nova chance a uma ex-namorada, enquanto Barney aposta com Robin no ar.', 'durationMin': 22},
+            5: {'titleEn': 'Okay Awesome', 'titlePt': 'Ok, Incrível', 'overview': 'Robin consegue entrada VIP na balada mais disputada de Nova York, mas Marshall e Lily preferem testar a vida adulta com uma noite de vinhos e queijos.', 'durationMin': 22},
+            6: {'titleEn': 'Slutty Pumpkin', 'titlePt': 'A Abóbora Safada', 'overview': 'Todo Halloween, Ted volta à mesma festa no terraço fantasiado de "cédula furada" na esperança de reencontrar a misteriosa mulher vestida de abóbora.', 'durationMin': 22},
+            7: {'titleEn': 'Matchmaker', 'titlePt': 'A Casamenteira', 'overview': 'Ted procura uma agência de encontros com taxa de sucesso de 100%, enquanto Marshall e Lily travam uma batalha contra uma criatura misteriosa no apartamento.', 'durationMin': 22},
+            8: {'titleEn': 'The Duel', 'titlePt': 'O Duelo', 'overview': 'Com Lily passando cada vez mais tempo no apartamento, Ted e Marshall percebem que dividir o mesmo teto pode exigir uma decisão difícil — resolvida com espadas.', 'durationMin': 22},
+            9: {'titleEn': 'Belly Full of Turkey', 'titlePt': 'Barriga Cheia de Peru', 'overview': 'Marshall e Lily passam o Dia de Ação de Graças com a família gigante dele em Minnesota, enquanto Ted e Robin descobrem o outro lado de Barney no voluntariado.', 'durationMin': 22},
+            10: {'titleEn': 'The Pineapple Incident', 'titlePt': 'O Incidente do Abacaxi', 'overview': 'Depois de exagerar nos shots no MacLaren’s, Ted acorda com um tornozelo torcido, uma jaqueta queimada, uma desconhecida na cama e um abacaxi inexplicável.', 'durationMin': 22},
+            11: {'titleEn': 'The Limo', 'titlePt': 'A Limusine', 'overview': 'Para garantir uma virada de ano épica, Ted aluga uma limusine e planeja rodar cinco festas em Nova York antes da meia-noite ao som da mixtape do Barney.', 'durationMin': 22},
+            12: {'titleEn': 'The Wedding', 'titlePt': 'O Casamento', 'overview': 'Ted entra em pânico ao descobrir que esqueceu de confirmar a acompanhante no casamento de Claudia e Stuart — justamente quando queria levar Robin.', 'durationMin': 22},
+            13: {'titleEn': 'Drumroll, Please', 'titlePt': 'Rufem os Tambores, Por Favor', 'overview': 'Encantado por uma mulher misteriosa que conheceu na festa de casamento, Ted passa o dia inteiro tentando encontrá-la em Nova York usando apenas um detalhe.', 'durationMin': 22},
+            14: {'titleEn': 'Zip, Zip, Zip', 'titlePt': 'Zíper, Zíper, Zíper', 'overview': 'Ted e Victoria combinam esperar antes de dar o próximo passo, enquanto Marshall e Lily ficam presos no banheiro durante uma noite romântica.', 'durationMin': 22},
+            15: {'titleEn': 'Game Night', 'titlePt': 'Noite de Jogos', 'overview': 'Depois que um vídeo constrangedor de Barney vem à tona, o grupo transforma a noite de jogos de tabuleiro de Marshall em uma rodada de confissões embaraçosas.', 'durationMin': 22},
+            16: {'titleEn': 'Cupcake', 'titlePt': 'Cupcake', 'overview': 'Victoria recebe uma bolsa de estudos na Alemanha e o casal tenta aproveitar o pouco tempo restante, enquanto Barney leva Marshall a um alfaiate caríssimo.', 'durationMin': 22},
+            17: {'titleEn': 'Life Among the Gorillas', 'titlePt': 'A Vida Entre os Gorilas', 'overview': 'Para pagar a conta do terno, Marshall aceita trabalhar na empresa de Barney e tenta se adaptar à cultura corporativa enquanto Ted sofre com o namoro à distância.', 'durationMin': 22},
+            18: {'titleEn': 'Nothing Good Happens After 2 A.M.', 'titlePt': 'Nada de Bom Acontece Depois das 2 da Manhã', 'overview': 'Seguindo o antigo conselho da mãe, Ted sabe que deveria ir dormir — mas uma ligação de Robin de madrugada coloca tudo em risco.', 'durationMin': 22},
+            19: {'titleEn': 'Mary the Paralegal', 'titlePt': 'Mary, a Paralegal', 'overview': 'Convidado para uma premiação com Robin, Ted aceita a sugestão de Barney e leva uma acompanhante que acaba causando uma confusão hilária na mesa.', 'durationMin': 22},
+            20: {'titleEn': 'Best Prom Ever', 'titlePt': 'O Melhor Baile de Todos', 'overview': 'Lily entra em crise ao perceber que o casamento está chegando e decide invadir um baile de formatura do ensino médio para ouvir a banda que queria contratar.', 'durationMin': 22},
+            21: {'titleEn': 'Milk', 'titlePt': 'Leite', 'overview': 'A agência finalmente encontra a "alma gêmea" perfeita de Ted no mesmo dia em que Lily considera uma oportunidade artística em São Francisco.', 'durationMin': 22},
+            22: {'titleEn': 'Come On', 'titlePt': 'Qual É!', 'overview': 'No final da temporada, Ted tenta um último gesto romântico épico — incluindo uma dança da chuva — enquanto Marshall e Lily enfrentam uma conversa decisiva.', 'durationMin': 22},
+        }
+    }
+}
+
+def get_episode_info(series_folder_name, season_num, ep_num):
+    """Retorna metadados de um episódio específico se cadastrados em EPISODES_METADATA."""
+    key = (series_folder_name or '').lower().strip()
+    for k, seasons in EPISODES_METADATA.items():
+        if k in key or key in k:
+            season_map = seasons.get(int(season_num), {})
+            return season_map.get(int(ep_num))
+    return None
 
 # =====================================================================
 # FILMES E FRANQUIAS (BASE DE DADOS COMPLETA PT-BR)
